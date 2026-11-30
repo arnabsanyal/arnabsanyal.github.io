@@ -102,6 +102,11 @@
     .tab-btn:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
     .tab-panel[hidden] { display: none; }
 
+    /* ---------- slides ---------- */
+    .slides-frame { border: 1px solid #E2E8F0; border-radius: 8px; overflow: hidden; background: var(--ink); }
+    .slides-frame iframe { border: 0; }
+    .slides-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: .9rem; }
+
     /* ---------- demo videos ---------- */
     .video-frame { background: var(--ink); border-radius: 8px; overflow: hidden; }
     .video-frame iframe { border: 0; }
@@ -158,6 +163,9 @@
         </a>
         <a href="https://github.com/arnabsanyal/LazyWeights/releases" target="_blank" rel="noopener" class="button is-rounded">
           <span class="icon"><i class="fas fa-box-archive"></i></span><span>Device logs</span>
+        </a>
+        <a href="#Slides" class="button is-rounded">
+          <span class="icon"><i class="fas fa-person-chalkboard"></i></span><span>Slides</span>
         </a>
         <a href="#Demo" class="button is-rounded">
           <span class="icon"><i class="fab fa-youtube"></i></span><span>Demo</span>
@@ -516,8 +524,25 @@
   </div>
 </section>
 
+<!-- ============================ Slides ============================ -->
+<section class="section" id="Slides">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3 section-title">Slides</h2>
+    <figure class="image is-16by9 slides-frame">
+      <iframe class="has-ratio" id="slides-frame" src="lazyweights-slides.html" title="LazyWeights slides" loading="lazy" allowfullscreen></iframe>
+    </figure>
+    <div class="slides-actions">
+      <button type="button" class="button is-rounded" id="slides-fullscreen"><span class="icon"><i class="fas fa-expand"></i></span><span>Full screen</span></button>
+      <a class="button is-rounded" href="lazyweights-slides.html" target="_blank" rel="noopener"><span class="icon"><i class="fas fa-up-right-from-square"></i></span><span>Open in a new tab</span></a>
+    </div>
+    <p class="caption has-text-centered">
+      22 slides. Click inside the deck, then step through it with the arrow keys or by scrolling.
+    </p>
+  </div>
+</section>
+
 <!-- ============================ Hardware ============================ -->
-<section class="section">
+<section class="section alt">
   <div class="container is-max-desktop">
     <h2 class="title is-3 section-title">Decoder hardware</h2>
     <div class="columns">
@@ -564,7 +589,7 @@
 </section>
 
 <!-- ============================ Ablations ============================ -->
-<section class="section alt">
+<section class="section">
   <div class="container is-max-desktop">
     <h2 class="title is-3 section-title">What each piece is worth</h2>
     <div class="columns">
@@ -608,7 +633,7 @@
 </section>
 
 <!-- ============================ Models ============================ -->
-<section class="section">
+<section class="section alt">
   <div class="container is-max-desktop">
     <h2 class="title is-3 section-title">Models and code</h2>
     <div class="columns is-centered">
@@ -638,7 +663,7 @@
 </section>
 
 <!-- ============================ BibTeX ============================ -->
-<section class="section alt" id="BibTeX">
+<section class="section" id="BibTeX">
   <div class="container is-max-desktop content">
     <h2 class="title is-3">BibTeX</h2>
 <pre><button id="copy-bib" class="button is-small" type="button">Copy</button><code id="bibtex">@misc{sanyal2026lazyweightsdecodeondemandedgellms,
@@ -689,6 +714,14 @@
   ['click', 'keydown'].forEach(function (type) {
     demoTabs.addEventListener(type, function () { setTimeout(pauseHiddenDemos, 0); });
   });
+
+  // Slides: show the deck full screen; hide the button where the browser can't do that
+  var slidesBtn = document.getElementById('slides-fullscreen'), slidesFrame = document.getElementById('slides-frame');
+  if (slidesFrame.requestFullscreen) {
+    slidesBtn.addEventListener('click', function () { slidesFrame.requestFullscreen(); });
+  } else {
+    slidesBtn.hidden = true;
+  }
 
   // Accessible tabs: each [role=tablist] controls the panels named by its buttons' aria-controls.
   document.querySelectorAll('[role="tablist"]').forEach(function (list) {
