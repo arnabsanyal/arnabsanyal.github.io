@@ -277,8 +277,8 @@
         <h4>Does an approximate denoiser need its own schedule?</h4>
         <p>Reusing the FP schedule multiplies the schedule-dependent part of the sampler's bound by
           \(1+\CV^2(\sqrt{\reff})\). That excess is quadratic in how much the slope-corrected error ratio \(\reff\)
-          <em>varies</em> along the noise axis, and blind to its <em>level</em>. Four pre-registered tests find no gain
-          from re-tuning.</p>
+          <em>varies</em> along the noise axis, and blind to its <em>level</em>. In every pre-registered test, a schedule
+          re-tuned for the quantized model fails to beat a fixed hand-designed one.</p>
       </div>
       <div class="question q2">
         <span class="ans">Answer: more 8-bit steps</span>
@@ -392,16 +392,20 @@
         <thead><tr><th>Model</th><th>Perturbation</th><th class="num">\(\CV^2(\sqrt{\reff})\)</th><th class="num">Exact DP regret, K = 10</th><th>Observed: own &minus; FP-chosen schedule</th></tr></thead>
         <tbody>
           <tr><td class="group">LLaDA-8B</td><td>W4g128 / A4-MX / prune 50%</td><td class="num">4e-5 / 3e-4 / 7e-3</td><td class="num">1 / 1 / &ndash;</td><td>0 / 0 / &le; 0.005 bits/token</td></tr>
-          <tr><td class="group">PixArt-&alpha; W8, ELBO-DP</td><td>A8 / MXFP6</td><td class="num">0.09 / 0.1</td><td class="num">1.72 / 1.78</td><td>KID &minus;416 / &minus;351 (K = 10)</td></tr>
+          <tr><td class="group">PixArt-&alpha; W8, ELBO-DP</td><td>A8 / MXFP6</td><td class="num">0.09 / 0.1</td><td class="num">1.72 / 1.78</td><td>KID &minus;416 / &minus;351 (K = 10); &minus;259 / &minus;24 (K = 20)</td></tr>
           <tr><td class="group">PixArt-&alpha; W8, trajectory pilot</td><td>A8 / MXFP6 / MXFP4</td><td class="num">0.09 / 0.1 / 2.54</td><td class="num">1.72 / 1.78 / 14.79</td><td>KID &minus;1.4 / +0.7 / &minus;3.5 (n.s.)</td></tr>
-          <tr><td class="group">SDXL W8</td><td>A8 / MXFP6 / MXFP4</td><td class="num">2e-3 / 1e-4 / 3e-2</td><td class="num">1.01 / 1.00 / 1.09</td><td>not run</td></tr>
+          <tr><td class="group">SDXL W8, ELBO-DP</td><td>A8 / MXFP6 / MXFP4</td><td class="num">2e-3 / 1e-4 / 3e-2</td><td class="num">1.01 / 1.00 / 1.09</td><td>KID &minus;66 / 0 / &minus;258 (K = 10)</td></tr>
         </tbody>
       </table>
     </div>
     <p class="caption">
-      Table 3. The theory ranks the cases correctly where its objective matches: it singles out PixArt-&alpha;, where on
-      the FP-chosen ELBO schedule the 8-bit model produces noise and its own schedule recovers it; it predicts nothing for
-      LLaDA-8B and nothing is seen; and SDXL's \(\CV^2\) is 40&ndash;1000&times; smaller than PixArt-&alpha;'s. It
+      Table 3. Predicted reuse regret from the forward tables (no sampling) against the observed gain from re-tuning
+      (own minus FP-chosen schedule; negative means re-tuning helps). On PixArt-&alpha; the theory predicts that re-tuning
+      matters, and the ELBO-DP test confirms it: on the FP-chosen ELBO schedule the 8-bit model produces noise, and its
+      own schedule recovers it. On LLaDA-8B it predicts no effect, and none is seen. On SDXL it also predicts almost
+      none, yet a pre-registered ELBO-DP test finds gains of 22&ndash;258 KID for A8 and MXFP4: the two schedules differ
+      in the first step, where the quantization error concentrates but the weighted bound puts almost no mass (MXFP6's own
+      path equals the FP path at K = 10). Post hoc, neither ELBO schedule beats linear-\(t\). The theory also
       overpredicts on the MXFP4 trajectory pilot, whose images are far from the data manifold, which the bound does not
       measure.
     </p>
@@ -412,7 +416,8 @@
         <thead><tr><th>Test</th><th>Pre-registered claim</th><th>Deciding result</th><th>Verdict</th></tr></thead>
         <tbody>
           <tr><td class="group">LLaDA-8B own DP schedule</td><td>Own schedule beats the FP-optimal one</td><td>DP paths identical to FP for W4g128, A4-MX and A6-MX at every K; pruning regret &le; 0.005 bits/token</td><td class="verdict">Not supported</td></tr>
-          <tr><td class="group">PixArt-&alpha; ELBO-DP</td><td>Own ELBO schedule is the right one</td><td>Rescues A8 and MXFP6 from the FP-ELBO schedule (FID interaction &minus;189 / &minus;205) but loses to uniform log-SNR (FID +135 / +50 at K = 10)</td><td class="verdict">Not supported</td></tr>
+          <tr><td class="group">PixArt-&alpha; ELBO-DP</td><td>Own ELBO schedule is the right one</td><td>Rescues A8 and MXFP6 from the FP-ELBO schedule (FID interaction &minus;189 / &minus;205) but loses to uniform log-SNR (FID +135 / +50 at K = 10, +4 / +21 at K = 20)</td><td class="verdict">Not supported</td></tr>
+          <tr><td class="group">SDXL W8, ELBO-DP</td><td>Re-tuning gains almost nothing, as Table 3 predicts</td><td>The own schedule wins every cell, mostly for the quantized model (interaction &minus;52 / &minus;235 KID for A8 / MXFP4 at K = 10); post hoc, it loses to linear-t (+118 / +44 KID at K = 10)</td><td class="verdict">Prediction not supported</td></tr>
           <tr><td class="group">PixArt-&alpha; trajectory DP pilot</td><td>Own DP beats the FP-chosen DP at K = 10</td><td>A8 &minus;1.41 KID, but the same schedule helps FP more (&minus;3.84); MXFP6 +0.74; MXFP4 n.s.</td><td class="verdict">Not supported</td></tr>
           <tr><td class="group">Confirmation, fresh prompts</td><td>The DP shrinks the gap vs. uniform and beats linear-t</td><td>Holds against uniform on PixArt-&alpha; (&minus;12.5, &minus;17.4 KID); linear-t matches or beats the DP; SDXL shows no schedule dependence</td><td class="verdict">Not confirmed</td></tr>
           <tr><td class="group">Joint step-and-precision DP, W4, B = 40</td><td>Joint beats every generated baseline</td><td>PixArt-&alpha; 14.41 KID beats the pre-registered baselines; SDXL fails; post hoc, plain FP16 on linear-t ties (&minus;0.79 [&minus;1.55, +0.02])</td><td class="verdict">Not supported</td></tr>
@@ -420,8 +425,8 @@
       </table>
     </div>
     <p class="caption">
-      Table 2. Every hypothesis and decision rule was written down before the images that test it were generated, on fresh
-      prompts, with schedules chosen on separate search and validation pools. The robust finding is narrower than
+      Table 2, with the SDXL own-schedule test of Appendix A.6. Every hypothesis and decision rule was written down before
+      the images that test it were generated, on fresh prompts, with schedules chosen on separate search and validation pools. The robust finding is narrower than
       &ldquo;schedules matter&rdquo;: on PixArt-&alpha; the uniform log-SNR grid inflates the quantization gap at few
       steps, and the standard linear-\(t\) spacing does not.
     </p>
@@ -525,7 +530,8 @@
         <h2 class="title is-3 section-title">Scope and limitations</h2>
         <div class="content">
           <ul>
-            <li>Costs are a modelled B200 roofline, and MX formats are emulated in FP16.</li>
+            <li>Costs are a modelled B200 roofline, and MX formats are emulated in FP16. On an edge accelerator, the
+              8-bit / FP16 step-cost ratio, and whether software realizes it, must be measured for that device.</li>
             <li>The 8-bit advantage is a few-step effect; at \(B=60\) PickScore prefers FP16.</li>
             <li>The forward tables omit classifier-free guidance.</li>
             <li>The theory bounds the stochastic sampler whose kernel is the forward posterior, not the deterministic DDIM
