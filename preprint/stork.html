@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>STORK: STeps Or Reduced-precision Kernels?</title>
+  <meta name="description" content="STORK asks whether a quantized, pruned or distilled diffusion model needs its own sampling schedule, and whether a fixed compute budget is better spent on more reduced-precision steps or on fewer FP16 steps.">
+  <meta name="author" content="Arnab Sanyal, Sandeep P. Chinchali">
+  <meta name="keywords" content="diffusion models, sampling schedules, quantization, approximate denoiser, ELBO, MXFP4, MXFP6, FP8, compute budget, PixArt-alpha, SDXL, LLaDA">
+  <meta property="og:title" content="STORK: STeps Or Reduced-precision Kernels?">
+  <meta property="og:description" content="Schedules are second order, precision is first order: at an equal modelled B200 cost, more 8-bit diffusion steps beat fewer FP16 steps on all six text-to-image backbones.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://arnabsanyal.com/preprint/stork.html">
+  <meta property="og:image" content="https://arnabsanyal.com/preprint/images/brand/stork-banner.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/svg+xml" href="images/brand/stork-mark-light.svg">
+  <link rel="icon" type="image/png" sizes="64x64" href="images/brand/stork-favicon-64.png">
+  <link rel="apple-touch-icon" href="images/brand/stork-apple-touch-icon.png">
+
+  <link href="https://fonts.googleapis.com/css?family=Google+Sans|Noto+Sans|Castoro&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@0.9.4/css/bulma.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.2/css/all.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/jpswalsh/academicons@1/css/academicons.min.css">
+
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['\\(', '\\)']],
+        displayMath: [['\\[', '\\]']],
+        macros: { reff: '\\tilde r', ueff: 'u_{\\mathrm{eff}}', E: '\\mathbb{E}', Var: '\\mathrm{Var}', CV: '\\mathrm{CV}' }
+      },
+      svg: { fontCache: 'global' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code', 'svg'] }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js" defer></script>
+
+  <style>
+    /* palette taken from the STORK logo */
+    :root {
+      --ink: #15171C;
+      --ink-2: #2B3038;
+      --coral: #EF6461;      /* logo coral, on the dark hero */
+      --red: #990000;        /* the light mark's deep red, for text on white */
+      --slate: #6B7280;
+      --muted: #59606B;
+      --surface: #F7F5F3;    /* the light mark's warm off-white */
+    }
+    body { font-family: 'Noto Sans', sans-serif; color: #1f2329; background: #fff; }
+    .title, .subtitle, .button, .tab-btn, .stat-num { font-family: 'Google Sans', 'Noto Sans', sans-serif; }
+    a { color: var(--red); }
+    a:hover { color: var(--ink); }
+    mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width: 100%; padding: 2px 0; }
+
+    /* ---------- hero ---------- */
+    .hero.brand { background: var(--ink); color: #E6E8EC; }
+    .hero.brand .hero-body { padding: 3rem 1.5rem 2.5rem; }
+    .brand-logo { width: 150px; height: 150px; display: block; margin: 0 auto 1.2rem; }
+    .publication-title { color: #fff !important; font-size: 2.75rem !important; line-height: 1.15; }
+    .publication-title .name, .publication-title .hl { color: var(--coral); }
+    .publication-authors { margin-top: 1.1rem; font-size: 1.15rem; }
+    .publication-authors a { color: #fff; border-bottom: 1px solid rgba(239,100,97,.6); }
+    .publication-authors a:hover { color: var(--coral); }
+    .author-block { display: inline-block; margin: 0 .4rem; }
+    .affil { color: #A3A9B3; font-size: 1rem; margin-top: .25rem; }
+    .venue-tag {
+      display: inline-block; margin-top: .9rem; padding: .25rem .85rem; border-radius: 999px;
+      border: 1px solid var(--coral); color: var(--coral); font-weight: 600; font-size: .95rem;
+    }
+    .publication-links { margin-top: 1.4rem; }
+    .publication-links .button { margin: .25rem; background: #fff; color: var(--ink); border: none; font-weight: 600; }
+    .publication-links .button:hover { background: var(--red); color: #fff; }
+    .hf { font-size: 1.05rem; line-height: 1; }
+
+    /* ---------- layout ---------- */
+    .section { padding: 3.5rem 1.5rem; }
+    .section.alt { background: var(--surface); }
+    .section-title { color: var(--ink) !important; text-align: center; margin-bottom: 1.5rem !important; }
+    .lead { font-size: 1.12rem; line-height: 1.75; }
+    .content.has-text-justified p, .content p { line-height: 1.75; }
+    .figure-img { width: 100%; height: auto; display: block; border-radius: 6px; background: #fff; }
+    .figure-frame { background: #fff; border: 1px solid #E4E0DB; border-radius: 8px; padding: .75rem; }
+    .caption { color: var(--muted); font-size: .92rem; line-height: 1.55; margin-top: .7rem; }
+
+    /* ---------- TL;DR, theorem box ---------- */
+    .tldr { border-left: 4px solid var(--red); background: var(--surface); padding: 1rem 1.25rem; border-radius: 0 8px 8px 0; font-size: 1.08rem; }
+    .thm { background: #fff; border: 1px solid #E4E0DB; border-left: 4px solid var(--red); border-radius: 0 8px 8px 0; padding: 1rem 1.25rem; margin: 1.25rem 0; }
+    .thm .lbl { display: block; font-family: 'Google Sans', sans-serif; font-size: .78rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--red); margin-bottom: .35rem; }
+
+    /* ---------- two questions ---------- */
+    .questions { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    .question { background: #fff; border: 1px solid #E4E0DB; border-top: 4px solid var(--slate); border-radius: 8px; padding: 1rem 1.1rem; }
+    .question.q2 { border-top-color: var(--red); }
+    .question h4 { font-family: 'Google Sans', sans-serif; font-weight: 700; color: var(--ink); margin-bottom: .4rem; }
+    .question .ans { font-family: 'Google Sans', sans-serif; font-size: .8rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--red); }
+    .question p { font-size: .95rem; color: #2f343b; margin-top: .4rem; line-height: 1.6; }
+    @media (max-width: 760px) { .questions { grid-template-columns: 1fr; } }
+
+    /* ---------- stat tiles ---------- */
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin: 1.75rem 0 0; }
+    .stat { background: #fff; border: 1px solid #E4E0DB; border-radius: 8px; padding: 1rem; text-align: center; }
+    .stat-num { font-size: 1.85rem; font-weight: 700; color: var(--ink); line-height: 1.1; }
+    .stat-label { font-size: .85rem; color: var(--muted); margin-top: .35rem; line-height: 1.4; }
+    @media (max-width: 900px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+
+    /* ---------- tables ---------- */
+    .table-container { margin: 0 auto; }
+    table.results { font-size: .92rem; margin: 0 auto; }
+    table.results th { color: var(--ink); white-space: nowrap; }
+    table.results td.num, table.results th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    table.results td.group { font-weight: 600; color: var(--ink); vertical-align: middle; white-space: nowrap; }
+    table.results .verdict { font-weight: 600; color: var(--red); white-space: nowrap; }
+
+    /* ---------- reuse-regret explorer (from the STORK study guide) ---------- */
+    .explorer {
+      --surface: #fff; --bg: #F7F5F3; --ink: #15171C; --ink-2: #3A424D; --muted: #5B6470;
+      --rule: #E4E0DB; --rule-strong: #C9C3BC; --grid: #ECE8E3; --accent: #990000;
+      --s1: #2A78D6; --s2: #D1453F; --sans: 'Google Sans', 'Noto Sans', sans-serif;
+      background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 18px;
+      position: relative; font-family: var(--sans);
+    }
+    .explorer h4 { margin: 0 0 4px; font-size: 1rem; font-weight: 700; color: var(--ink); }
+    .explorer .sub { font-size: .9rem; color: var(--muted); margin: 0 0 12px; line-height: 1.5; }
+    .presets { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+    .presets button { font-family: var(--sans); font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--rule-strong); background: var(--bg); color: var(--ink); cursor: pointer; }
+    .presets button:hover { border-color: var(--accent); color: var(--accent); }
+    .presets button:focus-visible, .ctl input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .ctls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 22px; margin-bottom: 14px; }
+    .ctl label { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--ink-2); }
+    .ctl output { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 600; }
+    .ctl input[type=range] { width: 100%; accent-color: var(--accent); }
+    .reads { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 4px 0 14px; }
+    .read { border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; background: var(--bg); }
+    .read b { display: block; font-size: 1.15rem; font-variant-numeric: tabular-nums; color: var(--ink); }
+    .read span { display: block; font-size: 12px; color: var(--muted); line-height: 1.35; }
+    .chart-title { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 10px 0 2px; }
+    .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2); margin: 2px 0 0; }
+    .legend i { display: inline-block; width: 22px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
+    .legend .l1 i { border-color: var(--s1); border-top-style: dashed; }
+    .legend .l2 i { border-color: var(--s2); }
+    .plot { width: 100%; position: relative; }
+    .plot svg { display: block; width: 100%; touch-action: pan-y; }
+    .tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 6px; padding: 6px 9px; font-size: 12.5px; line-height: 1.45; color: var(--ink); font-variant-numeric: tabular-nums; box-shadow: 0 2px 8px rgba(0,0,0,.12); white-space: nowrap; z-index: 2; }
+    .tip .k { color: var(--muted); }
+    .note-s { font-size: 12.5px; color: var(--muted); margin: 10px 0 0; line-height: 1.5; }
+    @media (max-width: 640px) {
+      .ctls { grid-template-columns: minmax(0, 1fr); }
+      .reads { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    /* ---------- bibtex ---------- */
+    #BibTeX pre { position: relative; white-space: pre-wrap; background: var(--surface); border-radius: 8px; padding-right: 5rem; }
+    #BibTeX.alt pre { background: #fff; }
+    #copy-bib { position: absolute; top: .6rem; right: .6rem; }
+    .footer { padding: 2.5rem 1.5rem; background: var(--ink); color: #A3A9B3; }
+    .footer a { color: #fff; }
+    .footer a:hover { color: var(--coral); }
+  </style>
+</head>
+<body>
+
+<!-- ============================ Header ============================ -->
+<section class="hero brand">
+  <div class="hero-body">
+    <div class="container is-max-desktop has-text-centered">
+      <img class="brand-logo" src="images/brand/stork-mark-dark.svg" alt="STORK logo: a white stork with a coral beak standing on one leg on a row of step blocks; its wing is rows of bit cells">
+      <h1 class="title is-1 publication-title"><span class="name">STORK</span>: <span class="hl">ST</span>eps <span class="hl">O</span>r<br><span class="hl">R</span>educed-precision <span class="hl">K</span>ernels?</h1>
+
+      <div class="publication-authors">
+        <span class="author-block"><a href="https://arnabsanyal.com/" target="_blank" rel="noopener">Arnab Sanyal</a></span>
+        <span class="author-block"><a href="https://utaustin-swarmlab.github.io/people/sandeep_chinchali/index.html" target="_blank" rel="noopener">Sandeep P. Chinchali</a></span>
+      </div>
+      <div class="affil">The University of Texas at Austin</div>
+      <span class="venue-tag">Under review</span>
+
+      <div class="publication-links">
+        <a href="https://arxiv.org/abs/2612.02199" target="_blank" rel="noopener" class="button is-rounded">
+          <span class="icon"><i class="ai ai-arxiv"></i></span><span>arXiv</span>
+        </a>
+        <a href="https://github.com/arnabsanyal/stork" target="_blank" rel="noopener" class="button is-rounded">
+          <span class="icon"><i class="fab fa-github"></i></span><span>Code</span>
+        </a>
+        <a href="https://huggingface.co/collections/arnabsanyal/stork-6b0fd56d95ecbe42e6438307" target="_blank" rel="noopener" class="button is-rounded">
+          <span class="icon"><span class="hf" aria-hidden="true">&#129303;</span></span><span>Data</span>
+        </a>
+        <a href="https://github.com/arnabsanyal/stork/releases/tag/v1.0" target="_blank" rel="noopener" class="button is-rounded">
+          <span class="icon"><i class="fas fa-box-archive"></i></span><span>Release</span>
+        </a>
+        <a href="#explorer" class="button is-rounded">
+          <span class="icon"><i class="fas fa-sliders"></i></span><span>Explorer</span>
+        </a>
+        <a href="#BibTeX" class="button is-rounded">
+          <span class="icon"><i class="fas fa-quote-right"></i></span><span>BibTeX</span>
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ TL;DR + teaser ============================ -->
+<section class="section">
+  <div class="container is-max-desktop">
+    <p class="tldr">
+      <b>TL;DR</b> &mdash; A quantized, pruned or distilled diffusion model is an <em>approximate denoiser</em> that
+      still samples on the schedule tuned for full precision. Re-tuning that schedule is a second-order effect: reusing
+      the FP schedule costs a factor \(1+\CV^2(\sqrt{\reff})\) on the schedule-dependent part of the bound, and
+      own-schedule experiments on LLaDA-8B, PixArt-&alpha; and SDXL find no gain over a fixed hand-designed schedule.
+      The precision is a first-order choice: at an equal modelled B200 cost, more 8-bit steps beat fewer FP16 steps on
+      all six text-to-image backbones and both weight widths, while 4-bit MXFP4 loses on PixArt-&alpha; and SDXL.
+    </p>
+
+    <div class="figure-frame" style="margin-top:2rem">
+      <img class="figure-img" src="images/stork/teaser.png" width="1800" height="603" loading="lazy"
+           alt="PixArt-alpha with 4-bit weights at an equal budget of 40 units: six FP16 steps reach KID 15.2, ten 8-bit steps reach KID 10.1, and thirteen MXFP4 steps reach KID 126.4">
+    </div>
+    <p class="caption has-text-centered">
+      PixArt-&alpha;, 4-bit weights, one budget of 40 units per image (same seed): ten 8-bit steps beat six FP16 steps
+      (KID 10.1 vs. 15.2); thirteen MXFP4 steps do not (KID 126.4).
+    </p>
+  </div>
+</section>
+
+<!-- ============================ Abstract ============================ -->
+<section class="section alt">
+  <div class="container is-max-desktop">
+    <div class="columns is-centered">
+      <div class="column is-four-fifths">
+        <h2 class="title is-3 section-title">Abstract</h2>
+        <div class="content has-text-justified">
+          <p>
+            A deployed diffusion model is rarely the model that was trained: quantization, pruning or distillation make
+            it an approximate denoiser, yet it still samples on the schedule tuned for the full-precision (FP) model. We
+            ask whether such a denoiser needs its own schedule, and whether a fixed compute budget is better spent on
+            more reduced-precision steps or on fewer FP steps.
+          </p>
+          <p>
+            We show that the exact strided evidence lower bound (ELBO) of a diffusion sampler is separable across steps,
+            derive the exact change a perturbation of the denoiser causes, and prove that, to leading order in the number
+            of steps, reusing the FP schedule multiplies the schedule-dependent part of the bound by
+            \(1+\CV^2(\sqrt{\reff})\), where CV is the coefficient of variation and \(\reff\) is the slope-corrected ratio
+            of the perturbed to the FP error along the noise axis. The same law holds for masked diffusion language
+            models. The effect on the bound is second order, and in pre-registered experiments on LLaDA-8B,
+            PixArt-&alpha; and SDXL, own schedules, ELBO-optimal schedules, a trajectory-matching dynamic program and a
+            joint step-and-precision program give no gain over a fixed hand-designed schedule.
+          </p>
+          <p>
+            At an equal modelled B200 cost on six text-to-image backbones, more steps with 8-bit activations beat fewer
+            FP16 steps in all 12 backbone-weight-width cases, decisively on both KID and PickScore, whereas 4-bit MXFP4
+            activations lose on PixArt-&alpha; and SDXL. The 8-bit advantage holds for three 8-bit quantizers, a smaller
+            budget, a second solver and FID at 5,000 prompts, and narrows as the budget grows, so we state it for the
+            few-step regime. Sampling-free predictors built from forward-error tables do not anticipate these outcomes,
+            and stock PyTorch kernels do not yet realize the modelled cost advantage in wall-clock time.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ Two questions ============================ -->
+<section class="section">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3 section-title">Two questions, two answers</h2>
+    <div class="content lead">
+      <p>
+        A compressed diffusion model is the full-precision denoiser plus an error, \(\hat x_0^{q}=\hat x_0^{\theta}+\Delta(x_t,t)\),
+        yet it is still called at the noise levels chosen for the full-precision model. STORK asks what that error
+        should change about sampling, and the answer fits in one line: <strong>schedules are second order, precision is
+        first order.</strong>
+      </p>
+    </div>
+    <div class="questions">
+      <div class="question">
+        <span class="ans">Answer: no, to first order</span>
+        <h4>Does an approximate denoiser need its own schedule?</h4>
+        <p>Reusing the FP schedule multiplies the schedule-dependent part of the sampler's bound by
+          \(1+\CV^2(\sqrt{\reff})\). That excess is quadratic in how much the slope-corrected error ratio \(\reff\)
+          <em>varies</em> along the noise axis, and blind to its <em>level</em>. Four pre-registered tests find no gain
+          from re-tuning.</p>
+      </div>
+      <div class="question q2">
+        <span class="ans">Answer: more 8-bit steps</span>
+        <h4>At a fixed budget, more low-precision steps or fewer FP16 steps?</h4>
+        <p>At an equal modelled B200 cost, 8-bit activations at 10 steps beat FP16 at 5&ndash;6 steps in all 12
+          backbone &times; weight-width cases, on both KID and PickScore. 4-bit MXFP4 loses on both 1024-pixel backbones.</p>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="stat-num">&le; 3&times;10<sup>&minus;2</sup></div><div class="stat-label">reuse excess \(\CV^2\) for every LLaDA-8B and SDXL perturbation</div></div>
+      <div class="stat"><div class="stat-num">12 / 12</div><div class="stat-label">backbone &times; weight cases where 8-bit at more steps beats FP16</div></div>
+      <div class="stat"><div class="stat-num">6 &middot; 10 &middot; 13</div><div class="stat-label">steps for FP16 &middot; 8-bit &middot; MXFP4 (W4) at budget B = 40 on PixArt-&alpha;</div></div>
+      <div class="stat"><div class="stat-num">15 / 18</div><div class="stat-label">GPU &times; backbone &times; format cells where stock 8-bit kernels are still slower end to end</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ Schedules are second order ============================ -->
+<section class="section alt">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3 section-title">Schedules are second order</h2>
+    <div class="content">
+      <p>
+        The strided ELBO of a sampler is a sum of per-step costs, and each needs one measured number per noise level,
+        the denoiser's <em>forward table</em> (its mean squared error along the noise axis), and no sampling. A
+        perturbation of the denoiser changes each step's cost by an exact closed-form term. To leading order in the
+        number of steps \(K\), the schedule-dependent part of the bound is \(S(n)=\int\ueff/n\,d\lambda\) for a step
+        density \(n(\lambda)\) over log-SNR \(\lambda\), and it has a closed-form optimum.
+      </p>
+    </div>
+    <div class="thm">
+      <span class="lbl">Theorem 4 &middot; Square-root density law and the price of reuse</span>
+      Over densities with \(\int n=K\), the optimum is \(n^\star=K\sqrt{\ueff}\big/\!\int\!\sqrt{\ueff}\). If an
+      approximate denoiser has \(u_{{\rm eff},q}=\reff\,u_{{\rm eff},\theta}\), then running it on the FP-optimal
+      density costs
+      \[ \frac{S_q(n^\star_\theta)}{S_q(n^\star_q)}=\frac{\E_\mu[\reff]}{(\E_\mu\sqrt{\reff})^2}=1+\CV^2_\mu(\sqrt{\reff}), \]
+      where \(\mu\) has density \(\propto\sqrt{u_{{\rm eff},\theta}}\). It equals 1 exactly when \(\reff\) is constant,
+      and the own-optimal density moves toward large \(\reff\) only as \(\sqrt{\reff}\).
+    </div>
+    <div class="content">
+      <ul>
+        <li><strong>Why it is second order.</strong> The FP-optimal density minimizes the FP cost, so perturbing the
+          error profile by \(\varepsilon\) moves the minimizer by \(O(\varepsilon)\) and costs only \(O(\varepsilon^2)\)
+          at the old one: with \(\reff=\bar r(1+\varepsilon g)\) the regret is \(1+\tfrac14\varepsilon^2+O(\varepsilon^3)\).
+          A 20% RMS variation costs 1%; a 60% variation about 9%, and only on the \(O(1/K)\) part of the bound.</li>
+        <li><strong>Why the level does not matter.</strong> Scaling \(\ueff\) by a constant leaves
+          \(n^\star\) unchanged, so a uniformly worse model wants exactly the FP schedule.</li>
+        <li><strong>Masked diffusion language models</strong> obey the same law, with the slope of the per-token loss
+          in the mask rate in place of the error.</li>
+      </ul>
+    </div>
+    <div class="figure-frame">
+      <img class="figure-img" src="images/stork/first_vs_second_order.png" width="1800" height="694" loading="lazy"
+           alt="(a) Re-tuning the timesteps changes sampling error only quadratically in the schedule perturbation; (b) changing the activation precision at equal cost moves the error at first order, with 8-bit below FP16 and MXFP6 and MXFP4 above">
+    </div>
+    <p class="caption has-text-centered">
+      Re-tuning the schedule changes the bound by a second-order factor (a); the choice of precision changes it, and
+      the number of affordable steps, at first order (b). Schematic.
+    </p>
+  </div>
+</section>
+
+<!-- ============================ Interactive explorer ============================ -->
+<section class="section" id="explorer">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3 section-title">Interactive: the square-root law in action</h2>
+    <div class="explorer" id="xp">
+      <h4>Reuse regret explorer</h4>
+      <p class="sub">Synthetic profiles for intuition, not the paper's measured tables. The FP effective profile is fixed
+        and nearly zero at the noisy end, as for ELBO weights. Shape the perturbation's effective ratio \(\reff(\lambda)\)
+        and compare the two optimal step densities.</p>
+      <div class="presets" role="group" aria-label="Presets">
+        <button type="button" data-p="spike">Spike at high noise</button>
+        <button type="button" data-p="flat">Uniformly 3&times; worse</button>
+        <button type="button" data-p="ripple">&plusmn;20% ripple</button>
+        <button type="button" data-p="broad">Broad high-noise damage</button>
+      </div>
+      <div class="ctls">
+        <div class="ctl"><label for="x-A">Spike height at the noisiest point <output id="o-A"></output></label><input type="range" id="x-A" min="0" max="200" step="1" value="130"></div>
+        <div class="ctl"><label for="x-w">Spike width (in &lambda;) <output id="o-w"></output></label><input type="range" id="x-w" min="0.05" max="2" step="0.05" value="0.1"></div>
+        <div class="ctl"><label for="x-eps">Ripple amplitude <output id="o-eps"></output></label><input type="range" id="x-eps" min="0" max="0.5" step="0.01" value="0"></div>
+        <div class="ctl"><label for="x-lev">Overall level r&#772; <output id="o-lev"></output></label><input type="range" id="x-lev" min="0" max="5" step="1" value="1"></div>
+        <div class="ctl"><label for="x-K">Steps K <output id="o-K"></output></label><input type="range" id="x-K" min="4" max="40" step="1" value="10"></div>
+      </div>
+      <div class="reads">
+        <div class="read"><b id="r-cv">&ndash;</b><span>CV&sup2;(&radic;r&#771;) under &mu;</span></div>
+        <div class="read"><b id="r-reg">&ndash;</b><span>reuse regret 1 + CV&sup2;</span></div>
+        <div class="read"><b id="r-app">&ndash;</b><span>small-variation approx. 1 + &frac14;CV&sup2;(r&#771;)</span></div>
+        <div class="read"><b id="r-den">&ndash;</b><span>own / FP step density at the noisiest point</span></div>
+      </div>
+      <div class="chart-title">Effective error ratio r&#771;(&lambda;), log scale</div>
+      <div class="plot" id="pA"></div>
+      <div class="chart-title">Optimal step density n(&lambda;) and the K-step schedules it generates</div>
+      <div class="legend"><span class="l1"><i></i>FP-optimal n*<sub>&theta;</sub> (reused)</span><span class="l2"><i></i>own-optimal n*<sub>q</sub></span></div>
+      <div class="plot" id="pB"></div>
+      <div class="tip" id="xtip" hidden></div>
+      <p class="note-s">Try &ldquo;Uniformly 3&times; worse&rdquo;: the two schedules coincide and the regret is exactly 1,
+        whatever the level. Then raise the ripple: the regret grows like the square of the amplitude. The closed form is
+        the large-K limit. On real tables the exact DP regret at K = 10 can be larger, because a spike narrower than one
+        step is invisible to the expansion.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ Theory against observation ============================ -->
+<section class="section alt">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3 section-title">Theory against observation</h2>
+    <div class="table-container">
+      <table class="table results is-narrow is-fullwidth">
+        <thead><tr><th>Model</th><th>Perturbation</th><th class="num">\(\CV^2(\sqrt{\reff})\)</th><th class="num">Exact DP regret, K = 10</th><th>Observed: own &minus; FP-chosen schedule</th></tr></thead>
+        <tbody>
+          <tr><td class="group">LLaDA-8B</td><td>W4g128 / A4-MX / prune 50%</td><td class="num">4e-5 / 3e-4 / 7e-3</td><td class="num">1 / 1 / &ndash;</td><td>0 / 0 / &le; 0.005 bits/token</td></tr>
+          <tr><td class="group">PixArt-&alpha; W8, ELBO-DP</td><td>A8 / MXFP6</td><td class="num">0.09 / 0.1</td><td class="num">1.72 / 1.78</td><td>KID &minus;416 / &minus;351 (K = 10)</td></tr>
+          <tr><td class="group">PixArt-&alpha; W8, trajectory pilot</td><td>A8 / MXFP6 / MXFP4</td><td class="num">0.09 / 0.1 / 2.54</td><td class="num">1.72 / 1.78 / 14.79</td><td>KID &minus;1.4 / +0.7 / &minus;3.5 (n.s.)</td></tr>
+          <tr><td class="group">SDXL W8</td><td>A8 / MXFP6 / MXFP4</td><td class="num">2e-3 / 1e-4 / 3e-2</td><td class="num">1.01 / 1.00 / 1.09</td><td>not run</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="caption">
+      Table 3. The theory ranks the cases correctly where its objective matches: it singles out PixArt-&alpha;, where on
+      the FP-chosen ELBO schedule the 8-bit model produces noise and its own schedule recovers it; it predicts nothing for
+      LLaDA-8B and nothing is seen; and SDXL's \(\CV^2\) is 40&ndash;1000&times; smaller than PixArt-&alpha;'s. It
+      overpredicts on the MXFP4 trajectory pilot, whose images are far from the data manifold, which the bound does not
+      measure.
+    </p>
+
+    <h3 class="title is-5" style="margin-top:2.25rem; color:var(--ink)">The pre-registered schedule tests</h3>
+    <div class="table-container">
+      <table class="table results is-narrow is-fullwidth">
+        <thead><tr><th>Test</th><th>Pre-registered claim</th><th>Deciding result</th><th>Verdict</th></tr></thead>
+        <tbody>
+          <tr><td class="group">LLaDA-8B own DP schedule</td><td>Own schedule beats the FP-optimal one</td><td>DP paths identical to FP for W4g128, A4-MX and A6-MX at every K; pruning regret &le; 0.005 bits/token</td><td class="verdict">Not supported</td></tr>
+          <tr><td class="group">PixArt-&alpha; ELBO-DP</td><td>Own ELBO schedule is the right one</td><td>Rescues A8 and MXFP6 from the FP-ELBO schedule (FID interaction &minus;189 / &minus;205) but loses to uniform log-SNR (FID +135 / +50 at K = 10)</td><td class="verdict">Not supported</td></tr>
+          <tr><td class="group">PixArt-&alpha; trajectory DP pilot</td><td>Own DP beats the FP-chosen DP at K = 10</td><td>A8 &minus;1.41 KID, but the same schedule helps FP more (&minus;3.84); MXFP6 +0.74; MXFP4 n.s.</td><td class="verdict">Not supported</td></tr>
+          <tr><td class="group">Confirmation, fresh prompts</td><td>The DP shrinks the gap vs. uniform and beats linear-t</td><td>Holds against uniform on PixArt-&alpha; (&minus;12.5, &minus;17.4 KID); linear-t matches or beats the DP; SDXL shows no schedule dependence</td><td class="verdict">Not confirmed</td></tr>
+          <tr><td class="group">Joint step-and-precision DP, W4, B = 40</td><td>Joint beats every generated baseline</td><td>PixArt-&alpha; 14.41 KID beats the pre-registered baselines; SDXL fails; post hoc, plain FP16 on linear-t ties (&minus;0.79 [&minus;1.55, +0.02])</td><td class="verdict">Not supported</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="caption">
+      Table 2. Every hypothesis and decision rule was written down before the images that test it were generated, on fresh
+      prompts, with schedules chosen on separate search and validation pools. The robust finding is narrower than
+      &ldquo;schedules matter&rdquo;: on PixArt-&alpha; the uniform log-SNR grid inflates the quantization gap at few
+      steps, and the standard linear-\(t\) spacing does not.
+    </p>
+  </div>
+</section>
+
+<!-- ============================ Precision is first order ============================ -->
+<section class="section">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3 section-title">Precision is first order</h2>
+    <div class="content">
+      <p>
+        Changing the evaluation option (FP16, 8-bit, MXFP6, MXFP4) changes the bound's leading term and, at a fixed
+        budget, the number of steps one can afford. Each option's cost per evaluation comes from a B200 roofline model,
+        in which every configuration is compute-bound, rounded to integer units \(c\). One budget of \(B=40\) units then
+        buys \(K=\lfloor40/c\rfloor\) steps, and every arm uses the same linear-\(t\) schedule, so only precision and step
+        count differ. Every comparison is paired over 500 held-out COCO-2014 prompts with prompt-tied seeds and 95%
+        paired-bootstrap intervals.
+      </p>
+    </div>
+    <div class="columns is-centered">
+      <div class="column is-four-fifths">
+        <div class="table-container">
+          <table class="table results is-narrow is-fullwidth">
+            <thead><tr><th>Backbone</th><th class="num">FP16</th><th class="num">8-bit / MXFP6</th><th class="num">MXFP4 (W4)</th></tr></thead>
+            <tbody>
+              <tr><td class="group">PixArt-&alpha;</td><td class="num">6 units, K = 6</td><td class="num">4 units, K = 10</td><td class="num">3 units, K = 13</td></tr>
+              <tr><td class="group">SDXL</td><td class="num">6 units, K = 6</td><td class="num">4 units, K = 10</td><td class="num">3 units, K = 13</td></tr>
+              <tr><td class="group">SD1.5-class UNets</td><td class="num">7 units, K = 5</td><td class="num">4 units, K = 10</td><td class="num">3 units, K = 13</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="caption has-text-centered">
+          Cost per evaluation and steps at \(B=40\). FP16 is not 8 units because attention and unquantized layers stay in
+          FP16 in every arm.
+        </p>
+      </div>
+    </div>
+    <div class="figure-frame" style="margin-top:1.5rem">
+      <img class="figure-img" src="images/stork/equal_cost_map.png" width="1800" height="653" loading="lazy"
+           alt="Equal-cost map: change in KID and PickScore against FP16 for six backbones, two weight widths and three activation options">
+    </div>
+    <p class="caption has-text-centered">
+      Change against FP16 at equal cost (negative KID and positive PickScore favour the option). A dot marks a contrast
+      whose interval contains zero.
+    </p>
+    <div class="content" style="margin-top:1.5rem">
+      <ul>
+        <li><strong>8-bit wins everywhere:</strong> 12 of 12 cases, decisive on both KID and PickScore (e.g. PixArt-&alpha;
+          W4: &minus;5.11 KID, +0.18 PickScore; DreamShaper-8 W8: &minus;5.33, +0.69).</li>
+        <li><strong>MXFP6</strong> wins on SDXL and the four UNets and loses on PixArt-&alpha; (+6.48 KID at W4).</li>
+        <li><strong>MXFP4</strong> loses on PixArt-&alpha; (+111 KID) and SDXL (+12); on the UNets it is near break-even.</li>
+        <li>The sign pattern for the four SD1.5-class UNets was frozen before they were generated, and it was right in 18
+          of 19 decisive cases. KID and PickScore never disagree in sign where both are decisive.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ Robustness ============================ -->
+<section class="section alt">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3 section-title">How far the 8-bit advantage holds</h2>
+    <div class="columns">
+      <div class="column">
+        <div class="content">
+          <ul>
+            <li><strong>Other 8-bit formats.</strong> MXFP8 also beats FP16 in all four PixArt-&alpha; and SDXL cases, and a
+              naive static per-tensor INT8 wins too, so the gain does not depend on per-timestep calibration.</li>
+            <li><strong>Budgets.</strong> The signs at \(B=40\) hold at \(B=28\), and the gain shrinks as the budget grows
+              (PixArt-&alpha; A8: &minus;14.2 KID at \(B=28\), &minus;5.1 at 40, &minus;3.0 at 60). At \(B=60\) PickScore
+              already prefers FP16, so the result is stated for the few-step regime.</li>
+            <li><strong>Second solver.</strong> DPM-Solver++(2M) flips no sign.</li>
+            <li><strong>FID at 5,000 prompts</strong> picks KID's winner in all six W4 contrasts.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="column">
+        <div class="content">
+          <ul>
+            <li><strong>The KID confound.</strong> On PixArt-&alpha;, 4-bit weights and 8-bit activations shift images
+              toward a flatter, illustrated style that KID rewards and PickScore does not. The equal-cost winner is the
+              same under PickScore, so PickScore is co-primary and KID magnitudes carry a caveat.</li>
+            <li><strong>Error-based predictors fail.</strong> Neither the ELBO nor a forward-table rule at the noisiest
+              step calls the actual winners: the theory gives structure and ranking, but decisions need samples.</li>
+            <li><strong>Wall-clock time.</strong> With stock PyTorch kernels, 8-bit is still slower than FP16 end to end in
+              15 of 18 GPU &times; backbone &times; format cells, so the equal-cost result is a roofline claim about what
+              fused kernels aim for, not a wall-clock claim today.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ Limitations ============================ -->
+<section class="section">
+  <div class="container is-max-desktop">
+    <div class="columns is-centered">
+      <div class="column is-four-fifths">
+        <h2 class="title is-3 section-title">Scope and limitations</h2>
+        <div class="content">
+          <ul>
+            <li>Costs are a modelled B200 roofline, and MX formats are emulated in FP16.</li>
+            <li>The 8-bit advantage is a few-step effect; at \(B=60\) PickScore prefers FP16.</li>
+            <li>The forward tables omit classifier-free guidance.</li>
+            <li>The theory bounds the stochastic sampler whose kernel is the forward posterior, not the deterministic DDIM
+              and DPM-Solver++ samplers that were run, and it concerns the bound, not sample quality.</li>
+            <li>Regimes where the theory predicts a larger effect remain untested: feature caching, step-distilled
+              students and changes of guidance scale.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ Data and code ============================ -->
+<section class="section alt">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3 section-title">Data and code</h2>
+    <div class="columns is-centered">
+      <div class="column is-four-fifths">
+        <div class="table-container">
+          <table class="table results is-narrow is-fullwidth">
+            <thead><tr><th>Hugging Face repository</th><th>Contents</th><th class="num">Size</th></tr></thead>
+            <tbody>
+              <tr><td><a href="https://huggingface.co/datasets/arnabsanyal/STORK-features" target="_blank" rel="noopener">STORK-features</a></td><td>Per-image Inception features, CLIP score, PickScore and LPIPS of every arm, and the COCO-2014 reference</td><td class="num">1.3 GB</td></tr>
+              <tr><td><a href="https://huggingface.co/datasets/arnabsanyal/STORK-images" target="_blank" rel="noopener">STORK-images</a></td><td>The 125,500 generated images (512 px PNG) and their final latents, one tar per arm</td><td class="num">57 GB</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="content">
+          <p>
+            Both are gathered in the <a href="https://huggingface.co/collections/arnabsanyal/stork-6b0fd56d95ecbe42e6438307" target="_blank" rel="noopener">STORK collection</a>.
+            The <a href="https://github.com/arnabsanyal/stork" target="_blank" rel="noopener">code repository</a> holds
+            every schedule used in the paper, the forward tables, the B200 cost model, the dynamic programs, the numerical
+            checks of the theorems and the scripts behind every table and figure; the measurement tables and calibration
+            artifacts are a <a href="https://github.com/arnabsanyal/stork/releases/tag/v1.0" target="_blank" rel="noopener">v1.0 release asset</a>.
+            The weight quantizers and the per-timestep 8-bit activation lookup table come from
+            <a href="chameleon.html">Chameleon</a>.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ BibTeX ============================ -->
+<section class="section" id="BibTeX">
+  <div class="container is-max-desktop content">
+    <h2 class="title is-3">BibTeX</h2>
+<pre><button id="copy-bib" class="button is-small" type="button">Copy</button><code id="bibtex">@misc{sanyal2026storkstepsreducedprecisionkernels,
+  title         = {{STORK}: {ST}eps Or Reduced-precision Kernels?},
+  author        = {Sanyal, Arnab and Chinchali, Sandeep P.},
+  year          = {2026},
+  eprint        = {2612.02199},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.LG},
+  url           = {https://arxiv.org/abs/2612.02199}
+}</code></pre>
+  </div>
+</section>
+
+<!-- ============================ Footer ============================ -->
+<footer class="footer">
+  <div class="container">
+    <div class="content has-text-centered">
+      <p><a href="../"><i class="fas fa-home"></i> Back to Arnab Sanyal's homepage</a></p>
+      <p class="is-size-7">
+        Page layout adapted from the
+        <a href="https://github.com/eliahuhorwitz/Academic-project-page-template" target="_blank" rel="noopener">Academic Project Page Template</a>,
+        based on the <a href="https://nerfies.github.io" target="_blank" rel="noopener">Nerfies</a> project page, licensed under
+        <a rel="license noopener" href="http://creativecommons.org/licenses/by-sa/4.0/" target="_blank">CC BY-SA 4.0</a>.
+      </p>
+    </div>
+  </div>
+</footer>
+
+<script>
+  // BibTeX copy
+  document.getElementById('copy-bib').addEventListener('click', function () {
+    var btn = this, text = document.getElementById('bibtex').innerText;
+    navigator.clipboard.writeText(text).then(function () {
+      btn.textContent = 'Copied';
+      setTimeout(function () { btn.textContent = 'Copy'; }, 1500);
+    });
+  });
+
+  // Reuse regret explorer (from the STORK study guide). Synthetic profiles over log-SNR lambda in [-4, 6]:
+  // the FP effective profile v is fixed, the perturbation's ratio r~ is shaped by the sliders, and the optimal
+  // densities follow the square-root law n* = K sqrt(u_eff) / integral(sqrt(u_eff)).
+  (function () {
+    var N = 400, L0 = -4, L1 = 6, dl = (L1 - L0) / (N - 1);
+    var lam = [], v = [];
+    for (var i = 0; i < N; i++) { var x = L0 + dl * i; lam.push(x); v.push(0.003 + Math.exp(-Math.pow(x - 1.5, 2) / (2 * 1.8 * 1.8))); }
+    var LEVELS = [0.5, 1, 2, 3, 10, 20];
+    function $(id) { return document.getElementById(id); }
+    var ctl = { A: $('x-A'), w: $('x-w'), eps: $('x-eps'), lev: $('x-lev'), K: $('x-K') };
+    var PRESETS = {
+      spike: { A: 130, w: 0.1, eps: 0, lev: 1, K: 10 },
+      flat: { A: 0, w: 0.5, eps: 0, lev: 3, K: 10 },
+      ripple: { A: 0, w: 0.5, eps: 0.2, lev: 1, K: 10 },
+      broad: { A: 30, w: 1.0, eps: 0, lev: 1, K: 10 }
+    };
+    function trap(a) { var s = 0; for (var i = 1; i < a.length; i++) s += (a[i] + a[i - 1]) * dl / 2; return s; }
+    function nodes(n, K) {
+      var c = [0]; for (var i = 1; i < N; i++) c.push(c[i - 1] + (n[i] + n[i - 1]) * dl / 2);
+      var tot = c[N - 1], out = [], j = 0;
+      for (var k = 0; k <= K; k++) {
+        var target = tot * k / K;
+        while (j < N - 2 && c[j + 1] < target) j++;
+        var span = c[j + 1] - c[j]; var f = span > 0 ? (target - c[j]) / span : 0;
+        out.push(lam[j] + Math.max(0, Math.min(1, f)) * dl);
+      }
+      return out;
+    }
+    function compute() {
+      var A = +ctl.A.value, w = +ctl.w.value, eps = +ctl.eps.value, lev = LEVELS[+ctl.lev.value], K = +ctl.K.value;
+      var r = lam.map(function (x) { return lev * (1 + A * Math.exp(-(x - L0) / w)) * (1 + eps * Math.sin(2 * Math.PI * (x - L0) / 2.5)); });
+      var sv = v.map(Math.sqrt), Z = trap(sv);
+      var sq = v.map(function (x, i) { return Math.sqrt(r[i] * x); }), Zq = trap(sq);
+      var mu = sv.map(function (s) { return s / Z; });
+      var Es = trap(mu.map(function (m, i) { return m * Math.sqrt(r[i]); }));
+      var Er = trap(mu.map(function (m, i) { return m * r[i]; }));
+      var varr = trap(mu.map(function (m, i) { return m * Math.pow(r[i] - Er, 2); }));
+      var nT = sv.map(function (s) { return K * s / Z; }), nQ = sq.map(function (s) { return K * s / Zq; });
+      return { A: A, w: w, eps: eps, lev: lev, K: K, r: r, nT: nT, nQ: nQ, regret: Er / (Es * Es), approx: 1 + 0.25 * varr / (Er * Er),
+               ratio0: nQ[0] / nT[0], nodesT: nodes(nT, K), nodesQ: nodes(nQ, K) };
+    }
+    function sup(s) { var m = { '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' }; return s.split('').map(function (c) { return m[c] || c; }).join(''); }
+    function fmt(x) {
+      if (!isFinite(x)) return '–';
+      var a = Math.abs(x);
+      if (a === 0) return '0';
+      if (a < 1e-3) return x.toExponential(1).replace('e', '×10^').replace(/\^(-?)(\d+)$/, function (m, s, d) { return sup(s + d); });
+      if (a < 10) return x.toFixed(a < 0.1 ? 4 : 3);
+      if (a < 100) return x.toFixed(1);
+      return x.toFixed(0);
+    }
+    function niceTicks(lo, hi, n) {
+      var span = hi - lo, step = Math.pow(10, Math.floor(Math.log10(span / n))), err = span / n / step;
+      if (err >= 7.5) step *= 10; else if (err >= 3.5) step *= 5; else if (err >= 1.5) step *= 2;
+      var t = [], s = Math.ceil(lo / step) * step; for (var x = s; x <= hi + 1e-9; x += step) t.push(+x.toFixed(10)); return t;
+    }
+    var state = null, geo = {};
+    // SVG markup is built only from computed numbers and fixed strings
+    function el(tag, attrs, text) { var s = '<' + tag; for (var k in attrs) s += ' ' + k + '="' + attrs[k] + '"'; return s + (text != null ? '>' + text + '</' + tag + '>' : '/>'); }
+    function axisX(y, W, padR, X) {
+      var s = el('line', { x1: geo.padL, x2: W - padR, y1: y, y2: y, style: 'stroke:var(--rule-strong);stroke-width:1' });
+      // narrow charts (phones) keep only the end and centre labels, which would otherwise overlap
+      (W < 560 ? [-4, 1, 6] : [-4, -2, 0, 2, 4, 6]).forEach(function (t) { s += el('text', { x: X(t).toFixed(1), y: y + 15, 'text-anchor': t === -4 ? 'start' : (t === 6 ? 'end' : 'middle'), style: 'font:11px var(--sans);fill:var(--muted)' }, (t === -4 ? '← noise  ' : '') + 'λ = ' + t + (t === 6 ? '  data →' : '')); });
+      return s;
+    }
+    function render() {
+      state = compute();
+      $('o-A').textContent = state.A; $('o-w').textContent = state.w.toFixed(2); $('o-eps').textContent = '±' + Math.round(state.eps * 100) + '%';
+      $('o-lev').textContent = state.lev + '×'; $('o-K').textContent = state.K;
+      $('r-cv').textContent = fmt(state.regret - 1); $('r-reg').textContent = fmt(state.regret);
+      $('r-app').textContent = fmt(state.approx); $('r-den').textContent = fmt(state.ratio0) + '×';
+      var W = Math.max(300, $('pA').clientWidth), padL = 46, padR = 14, plotW = W - padL - padR;
+      var X = function (l) { return padL + (l - L0) / (L1 - L0) * plotW; };
+      geo = { W: W, padL: padL, plotW: plotW, X: X };
+      // chart A: r~ on a log scale
+      var HA = 150, tA = 10, bA = 26, rmin = Math.min.apply(null, state.r), rmax = Math.max.apply(null, state.r);
+      var lo = Math.log10(rmin / 1.25), hi = Math.log10(rmax * 1.25); if (hi - lo < 0.4) { var mid = (hi + lo) / 2; lo = mid - 0.2; hi = mid + 0.2; }
+      var YA = function (val) { return tA + (1 - (Math.log10(val) - lo) / (hi - lo)) * (HA - tA - bA); };
+      var sA = '';
+      var dec = []; for (var e = Math.ceil(lo); e <= Math.floor(hi); e++) dec.push(Math.pow(10, e));
+      if (dec.length < 2) { dec = [Math.pow(10, lo + 0.1 * (hi - lo)), Math.pow(10, (lo + hi) / 2), Math.pow(10, hi - 0.1 * (hi - lo))].map(function (x) { return +x.toPrecision(2); }); }
+      dec.forEach(function (t) { var yy = YA(t).toFixed(1); sA += el('line', { x1: padL, x2: W - padR, y1: yy, y2: yy, style: 'stroke:var(--grid);stroke-width:1' }); sA += el('text', { x: padL - 6, y: (+yy + 4), 'text-anchor': 'end', style: 'font:11px var(--sans);fill:var(--muted)' }, t >= 1000 || t < 0.01 ? t.toExponential(0) : String(t)); });
+      var pA = state.r.map(function (val, i) { return (i ? 'L' : 'M') + X(lam[i]).toFixed(1) + ',' + YA(val).toFixed(1); }).join('');
+      sA += el('path', { d: pA, style: 'fill:none;stroke:var(--accent);stroke-width:2' });
+      sA += axisX(HA - bA, W, padR, X);
+      sA += el('line', { id: 'chA', x1: 0, x2: 0, y1: tA, y2: HA - bA, style: 'stroke:var(--ink-2);stroke-width:1;stroke-dasharray:3 3', visibility: 'hidden' });
+      sA += el('rect', { id: 'hitA', x: padL, y: 0, width: plotW, height: HA, style: 'fill:transparent' });
+      $('pA').innerHTML = '<svg width="' + W + '" height="' + HA + '" role="img" aria-label="Effective error ratio against log-SNR">' + sA + '</svg>';
+      // chart B: densities and the K-step schedules
+      var HB = 270, tB = 12, plotH = 170, ymax = Math.max(Math.max.apply(null, state.nT), Math.max.apply(null, state.nQ)) * 1.1;
+      var YB = function (val) { return tB + (1 - val / ymax) * plotH; };
+      var sB = '';
+      niceTicks(0, ymax, 4).forEach(function (t) { var yy = YB(t).toFixed(1); sB += el('line', { x1: padL, x2: W - padR, y1: yy, y2: yy, style: 'stroke:var(--grid);stroke-width:1' }); sB += el('text', { x: padL - 6, y: (+yy + 4), 'text-anchor': 'end', style: 'font:11px var(--sans);fill:var(--muted)' }, String(t)); });
+      var pT = state.nT.map(function (val, i) { return (i ? 'L' : 'M') + X(lam[i]).toFixed(1) + ',' + YB(val).toFixed(1); }).join('');
+      var pQ = state.nQ.map(function (val, i) { return (i ? 'L' : 'M') + X(lam[i]).toFixed(1) + ',' + YB(val).toFixed(1); }).join('');
+      sB += el('path', { d: pT, style: 'fill:none;stroke:var(--s1);stroke-width:2;stroke-dasharray:6 4' });
+      sB += el('path', { d: pQ, style: 'fill:none;stroke:var(--s2);stroke-width:2' });
+      sB += axisX(tB + plotH, W, padR, X);
+      var y1 = tB + plotH + 40, y2 = y1 + 30;
+      sB += el('text', { x: padL - 6, y: y1 + 4, 'text-anchor': 'end', style: 'font:11px var(--sans);fill:var(--ink-2)' }, 'FP-opt.');
+      sB += el('text', { x: padL - 6, y: y2 + 4, 'text-anchor': 'end', style: 'font:11px var(--sans);fill:var(--ink-2)' }, 'own');
+      sB += el('line', { x1: padL, x2: W - padR, y1: y1, y2: y1, style: 'stroke:var(--grid)' });
+      sB += el('line', { x1: padL, x2: W - padR, y1: y2, y2: y2, style: 'stroke:var(--grid)' });
+      state.nodesT.forEach(function (l) { var xx = X(l).toFixed(1); sB += el('line', { x1: xx, x2: xx, y1: y1 - 8, y2: y1 + 8, style: 'stroke:var(--s1);stroke-width:2' }); });
+      state.nodesQ.forEach(function (l) { var xx = X(l).toFixed(1); sB += el('line', { x1: xx, x2: xx, y1: y2 - 8, y2: y2 + 8, style: 'stroke:var(--s2);stroke-width:2' }); });
+      sB += el('line', { id: 'chB', x1: 0, x2: 0, y1: tB, y2: y2 + 10, style: 'stroke:var(--ink-2);stroke-width:1;stroke-dasharray:3 3', visibility: 'hidden' });
+      sB += el('rect', { id: 'hitB', x: padL, y: 0, width: plotW, height: HB, style: 'fill:transparent' });
+      $('pB').innerHTML = '<svg width="' + W + '" height="' + HB + '" role="img" aria-label="FP-optimal and own-optimal step densities and schedules">' + sB + '</svg>';
+      ['hitA', 'hitB'].forEach(function (id) { var r = $(id); r.addEventListener('pointermove', hover); r.addEventListener('pointerleave', unhover); r.addEventListener('pointerdown', hover); });
+    }
+    function hover(ev) {
+      var svg = ev.currentTarget.ownerSVGElement, rect = svg.getBoundingClientRect();
+      var px = ev.clientX - rect.left, l = L0 + (px - geo.padL) / geo.plotW * (L1 - L0);
+      l = Math.max(L0, Math.min(L1, l)); var i = Math.round((l - L0) / dl); var xx = geo.X(lam[i]).toFixed(1);
+      ['chA', 'chB'].forEach(function (id) { var c = $(id); if (c) { c.setAttribute('x1', xx); c.setAttribute('x2', xx); c.setAttribute('visibility', 'visible'); } });
+      var tip = $('xtip'), box = $('xp').getBoundingClientRect();
+      tip.innerHTML = '<span class="k">λ</span> ' + lam[i].toFixed(2) + '<br><span class="k">r̃</span> ' + fmt(state.r[i]) +
+        '<br><span class="k">FP-optimal n</span> ' + state.nT[i].toFixed(2) + '<br><span class="k">own-optimal n</span> ' + state.nQ[i].toFixed(2);
+      tip.hidden = false;
+      var tx = ev.clientX - box.left + 14, ty = ev.clientY - box.top + 14;
+      if (tx + tip.offsetWidth > box.width - 8) tx = ev.clientX - box.left - tip.offsetWidth - 14;
+      tip.style.left = Math.max(8, tx) + 'px'; tip.style.top = ty + 'px';
+    }
+    function unhover() { ['chA', 'chB'].forEach(function (id) { var c = $(id); if (c) c.setAttribute('visibility', 'hidden'); }); $('xtip').hidden = true; }
+    Object.keys(ctl).forEach(function (k) { ctl[k].addEventListener('input', render); });
+    document.querySelectorAll('.presets button').forEach(function (b) {
+      b.addEventListener('click', function () { var p = PRESETS[b.getAttribute('data-p')]; ctl.A.value = p.A; ctl.w.value = p.w; ctl.eps.value = p.eps; ctl.lev.value = LEVELS.indexOf(p.lev); ctl.K.value = p.K; render(); });
+    });
+    var raf = 0;
+    if (window.ResizeObserver) { new ResizeObserver(function () { cancelAnimationFrame(raf); raf = requestAnimationFrame(render); }).observe($('pA')); }
+    else window.addEventListener('resize', render);
+    render();
+  })();
+</script>
+</body>
+</html>
