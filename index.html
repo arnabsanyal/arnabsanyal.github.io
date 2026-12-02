@@ -193,8 +193,8 @@
           <article class="area wide">
             <h3><span class="num">01</span>Post-Training Quantization &amp; Number Formats</h3>
             <span class="tagline">Choosing the format, not just the scale</span>
-            <p>Quantization that adapts to the distribution it encodes. Number formats (INT, FP8, MX, NF4) are chosen per weight channel and per diffusion timestep, LLM weights use mixed unsigned/asymmetric quantization, and GPTQ is steered so llama.cpp&rsquo;s integer codes compress. None of it needs retraining.</p>
-            <div class="papers"><a href="#pub-lazyweights" data-show-area="ptq">LazyWeights · under review</a><a href="#pub-chameleon" data-show-area="ptq">Chameleon · under review</a><a href="#pub-entrollm" data-show-area="ptq">EntroLLM · ICASSP 2026</a></div>
+            <p>Quantization that adapts to the distribution it encodes. Number formats (INT, FP8, MX, NF4) are chosen per weight channel and per diffusion timestep, LLM weights use mixed unsigned/asymmetric quantization, and GPTQ is steered so llama.cpp&rsquo;s integer codes compress. None of it needs retraining. For quantized diffusion models, re-tuning the sampling schedule is a second-order effect; the precision itself is first order.</p>
+            <div class="papers"><a href="#pub-stork" data-show-area="ptq">STORK · under review</a><a href="#pub-lazyweights" data-show-area="ptq">LazyWeights · under review</a><a href="#pub-chameleon" data-show-area="ptq">Chameleon · under review</a><a href="#pub-entrollm" data-show-area="ptq">EntroLLM · ICASSP 2026</a></div>
           </article>
           <article class="area">
             <h3><span class="num">02</span>Entropy-Coded Model Compression</h3>
@@ -205,8 +205,8 @@
           <article class="area">
             <h3><span class="num">03</span>Hardware&ndash;Algorithm Co-design</h3>
             <span class="tagline">From kernels to microcontrollers</span>
-            <p>Algorithms shaped by their silicon: a Huffman decode unit between DRAM and L2 for edge GPUs, ternary GEMM kernels and KV-aware SRAM/Flash management for LLMs on Cortex-M microcontrollers, tiled execution with Flash/SRAM/TCM-aware placement for wearable EEG, and multiplication-free, log-domain training for accelerators.</p>
-            <div class="papers"><a href="#pub-eeg2mcu" data-show-area="edge">EEG2MCU · DATE 2027</a><a href="#pub-lazyweights" data-show-area="edge">LazyWeights · under review</a><a href="#pub-entromcu" data-show-area="edge">EntroMCU · ISVLSI 2026</a><a href="#pub-lns" data-show-area="edge">Log-domain training · ICASSP 2020</a><a href="#pub-entrollm" data-show-area="edge">EntroLLM · ICASSP 2026</a></div>
+            <p>Algorithms shaped by their silicon: a roofline cost model that trades diffusion steps for precision, a Huffman decode unit between DRAM and L2 for edge GPUs, ternary GEMM kernels and KV-aware SRAM/Flash management for LLMs on Cortex-M microcontrollers, tiled execution with Flash/SRAM/TCM-aware placement for wearable EEG, and multiplication-free, log-domain training for accelerators.</p>
+            <div class="papers"><a href="#pub-eeg2mcu" data-show-area="edge">EEG2MCU · DATE 2027</a><a href="#pub-stork" data-show-area="edge">STORK · under review</a><a href="#pub-lazyweights" data-show-area="edge">LazyWeights · under review</a><a href="#pub-entromcu" data-show-area="edge">EntroMCU · ISVLSI 2026</a><a href="#pub-lns" data-show-area="edge">Log-domain training · ICASSP 2020</a><a href="#pub-entrollm" data-show-area="edge">EntroLLM · ICASSP 2026</a></div>
           </article>
           <article class="area wide">
             <h3><span class="num">04</span>Efficient Perception: In-Sensor, Wearable &amp; Video</h3>
@@ -256,6 +256,27 @@
         </article>
 
         <h3 class="year">2026</h3>
+
+        <article class="pub" id="pub-stork" data-areas="ptq edge">
+          <a class="pub-thumb" href="preprint/stork.html" tabindex="-1" aria-hidden="true"><img src="images/portfolio/under_review_logo.jpg" alt="" width="395" height="250" loading="lazy" decoding="async"></a>
+          <div>
+            <div class="pub-meta"><span class="badge rev">Under review</span><span class="badge venue">arXiv</span></div>
+            <h3><a href="preprint/stork.html">STORK: STeps Or Reduced-precision Kernels?</a></h3>
+            <p class="authors"><span class="me">Arnab Sanyal</span> and Sandeep P. Chinchali</p>
+            <p class="venue-line">Preprint, <a href="https://arxiv.org/abs/2612.02199" target="_blank" rel="noopener">arXiv:2612.02199</a></p>
+            <div class="links">
+              <a href="preprint/stork.html"><svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg>Project page</a>
+              <a href="https://arxiv.org/abs/2612.02199" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg>arXiv</a>
+              <a href="https://github.com/arnabsanyal/stork" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-code"/></svg>Code</a>
+              <a href="https://huggingface.co/collections/arnabsanyal/stork-6b0fd56d95ecbe42e6438307" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg>Data</a>
+              <a href="preprint/stork.bib"><svg class="icon" aria-hidden="true"><use href="#i-quote"/></svg>BibTeX</a>
+            </div>
+            <details class="abstract">
+              <summary>Abstract</summary>
+              <p>A deployed diffusion model is rarely the model that was trained: quantization, pruning or distillation make it an approximate denoiser, yet it still samples on the schedule tuned for the full-precision (FP) model. We ask whether such a denoiser needs its own schedule, and whether a fixed compute budget is better spent on more reduced-precision steps or on fewer FP steps. We show that the exact strided evidence lower bound (ELBO) of a diffusion sampler is separable across steps, derive the exact change a perturbation of the denoiser causes, and prove that, to leading order in the number of steps, reusing the FP schedule multiplies the schedule-dependent part of the bound by 1&nbsp;+&nbsp;CV<sup>2</sup>(&radic;<i>r&#771;</i>), where CV is the coefficient of variation and <i>r&#771;</i> is the slope-corrected ratio of the perturbed to the FP error along the noise axis. The same law holds for masked diffusion language models. The effect on the bound is second order, and in pre-registered experiments on LLaDA-8B, PixArt-&alpha; and SDXL, own schedules, ELBO-optimal schedules, a trajectory-matching dynamic program and a joint step-and-precision program give no gain over a fixed hand-designed schedule. At an equal modelled B200 cost on six text-to-image backbones, more steps with 8-bit activations beat fewer FP16 steps in all 12 backbone-weight-width cases, decisively on both KID and PickScore, whereas 4-bit MXFP4 activations lose on PixArt-&alpha; and SDXL. The 8-bit advantage holds for three 8-bit quantizers, a smaller budget, a second solver and FID at 5,000 prompts, and narrows as the budget grows, so we state it for the few-step regime. Sampling-free predictors built from forward-error tables do not anticipate these outcomes, and stock PyTorch kernels do not yet realize the modelled cost advantage in wall-clock time.</p>
+            </details>
+          </div>
+        </article>
 
         <article class="pub" id="pub-lazyweights" data-areas="ptq compression edge">
           <a class="pub-thumb" href="preprint/lazyweights.html" tabindex="-1" aria-hidden="true"><img src="images/portfolio/under_review_logo.jpg" alt="" width="395" height="250" loading="lazy" decoding="async"></a>
