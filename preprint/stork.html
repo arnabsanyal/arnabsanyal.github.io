@@ -197,11 +197,6 @@
       .ix-card figcaption { padding: 6px 8px 8px; font-size: 11.5px; }
       .ix-card .head { font-size: 12.5px; }
     }
-    /* the reuse-regret widget, folded under "Schedules are second order" */
-    details.theory-fold { margin-top: 1.75rem; }
-    details.theory-fold > summary { cursor: pointer; font-family: 'Google Sans', 'Noto Sans', sans-serif; font-weight: 600; color: var(--ink); padding: .6rem .9rem; border: 1px solid #E4E0DB; border-radius: 8px; background: #fff; }
-    details.theory-fold > summary:hover { border-color: var(--red); color: var(--red); }
-    details.theory-fold[open] > summary { margin-bottom: 12px; }
   </style>
 </head>
 <body>
@@ -383,54 +378,53 @@
       Re-tuning the schedule changes the bound by a second-order factor (a); the choice of precision changes it, and
       the number of affordable steps, at first order (b). Schematic.
     </p>
-    <details class="theory-fold" id="theory-fold">
-      <summary>For the theory: the square-root law, interactively (toy curves, not measurements)</summary>
-      <div class="explorer" id="xp">
-        <h4>What does reusing the FP16 schedule cost in the bound?</h4>
-        <p class="sub">A toy version of the square-root law, with made-up curves rather than the paper's measured
-          tables. The horizontal axis is the noise level (log-SNR &lambda;, noisiest on the left). Quantization multiplies
-          the FP16 model's error at each noise level by a factor r&#771;(&lambda;), drawn in the top chart and shaped by
-          the sliders. The FP16 profile is weighted as in the ELBO, which puts almost no weight on the noisy end, so the
-          bound barely counts errors there. Each model's best schedule packs steps where the square root of its error is
-          large (bottom chart). The <b>reuse regret</b> is how much larger the error bound gets when the quantized model
-          keeps the FP16 schedule instead of its own; 1 means nothing is lost.</p>
-        <div class="presets" role="group" aria-label="Presets">
-          <button type="button" data-p="spike">Spike at high noise</button>
-          <button type="button" data-p="flat">Uniformly 3&times; worse</button>
-          <button type="button" data-p="ripple">&plusmn;20% ripple</button>
-          <button type="button" data-p="broad">Broad high-noise damage</button>
-        </div>
-        <div class="ctls">
-          <div class="ctl"><label for="x-A">Extra error at the noisiest end (spike height) <output id="o-A"></output></label><input type="range" id="x-A" min="0" max="200" step="1" value="130"></div>
-          <div class="ctl"><label for="x-w">How far the spike reaches toward less noise (width in &lambda;) <output id="o-w"></output></label><input type="range" id="x-w" min="0.05" max="2" step="0.05" value="0.1"></div>
-          <div class="ctl"><label for="x-eps">Wobble across noise levels (ripple) <output id="o-eps"></output></label><input type="range" id="x-eps" min="0" max="0.5" step="0.01" value="0"></div>
-          <div class="ctl"><label for="x-lev">Same factor at every noise level (overall level) <output id="o-lev"></output></label><input type="range" id="x-lev" min="0" max="5" step="1" value="1"></div>
-          <div class="ctl"><label for="x-K">Sampling steps K <output id="o-K"></output></label><input type="range" id="x-K" min="4" max="40" step="1" value="10"></div>
-        </div>
-        <div class="reads">
-          <div class="read"><b id="r-cv">&ndash;</b><span>spread of &radic;r&#771; where FP16 puts its steps (CV&sup2;)</span></div>
-          <div class="read"><b id="r-reg">&ndash;</b><span>reuse regret 1 + CV&sup2; (1 = no loss)</span></div>
-          <div class="read"><b id="r-app">&ndash;</b><span>small-wobble approximation 1 + &frac14;CV&sup2;(r&#771;)</span></div>
-          <div class="read"><b id="r-den">&ndash;</b><span>step density at the noisiest end, own schedule &divide; FP16&rsquo;s</span></div>
-        </div>
-        <div class="chart-title">How much worse the quantized model is at each noise level, r&#771;(&lambda;), log scale</div>
-        <div class="plot" id="pA"></div>
-        <div class="chart-title">Where each schedule puts its K steps: optimal step density n(&lambda;) and step positions</div>
-        <div class="legend"><span class="l1"><i></i>FP16&rsquo;s schedule, reused</span><span class="l2"><i></i>the quantized model&rsquo;s own schedule</span></div>
-        <div class="plot" id="pB"></div>
-        <div class="tip" id="xtip" hidden></div>
-        <p class="note-s">Try &ldquo;Uniformly 3&times; worse&rdquo;: the two schedules coincide and the regret is exactly 1,
-          whatever the level. Then raise the ripple: the regret grows like the square of the amplitude. The closed form is
-          the large-K limit. On real tables the exact DP regret at K = 10 can be larger, because a spike narrower than one
-          step is invisible to the expansion. The bound weighs errors, not images: the explorer below shows what
-          schedules do to real samples.</p>
+  </div>
+</section>
+
+<!-- ============================ Interactive explorer ============================ -->
+<section class="section" id="regret">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3 section-title">Interactive: the square-root law in action</h2>
+    <div class="explorer" id="xp">
+      <h4>Reuse-regret calculator</h4>
+      <p class="sub">Synthetic profiles for intuition, not the paper's measured tables. The FP effective profile is fixed
+        and nearly zero at the noisy end, as for ELBO weights. Shape the perturbation's effective ratio \(\reff(\lambda)\)
+        and compare the two optimal step densities.</p>
+      <div class="presets" role="group" aria-label="Presets">
+        <button type="button" data-p="spike">Spike at high noise</button>
+        <button type="button" data-p="flat">Uniformly 3&times; worse</button>
+        <button type="button" data-p="ripple">&plusmn;20% ripple</button>
+        <button type="button" data-p="broad">Broad high-noise damage</button>
       </div>
-    </details>
+      <div class="ctls">
+        <div class="ctl"><label for="x-A">Spike height at the noisiest point <output id="o-A"></output></label><input type="range" id="x-A" min="0" max="200" step="1" value="130"></div>
+        <div class="ctl"><label for="x-w">Spike width (in &lambda;) <output id="o-w"></output></label><input type="range" id="x-w" min="0.05" max="2" step="0.05" value="0.1"></div>
+        <div class="ctl"><label for="x-eps">Ripple amplitude <output id="o-eps"></output></label><input type="range" id="x-eps" min="0" max="0.5" step="0.01" value="0"></div>
+        <div class="ctl"><label for="x-lev">Overall level r&#772; <output id="o-lev"></output></label><input type="range" id="x-lev" min="0" max="5" step="1" value="1"></div>
+        <div class="ctl"><label for="x-K">Steps K <output id="o-K"></output></label><input type="range" id="x-K" min="4" max="40" step="1" value="10"></div>
+      </div>
+      <div class="reads">
+        <div class="read"><b id="r-cv">&ndash;</b><span>CV&sup2;(&radic;r&#771;) under &mu;</span></div>
+        <div class="read"><b id="r-reg">&ndash;</b><span>reuse regret 1 + CV&sup2;</span></div>
+        <div class="read"><b id="r-app">&ndash;</b><span>small-variation approx. 1 + &frac14;CV&sup2;(r&#771;)</span></div>
+        <div class="read"><b id="r-den">&ndash;</b><span>own / FP step density at the noisiest point</span></div>
+      </div>
+      <div class="chart-title">Effective error ratio r&#771;(&lambda;), log scale</div>
+      <div class="plot" id="pA"></div>
+      <div class="chart-title">Optimal step density n(&lambda;) and the K-step schedules it generates</div>
+      <div class="legend"><span class="l1"><i></i>FP-optimal n*<sub>&theta;</sub> (reused)</span><span class="l2"><i></i>own-optimal n*<sub>q</sub></span></div>
+      <div class="plot" id="pB"></div>
+      <div class="tip" id="xtip" hidden></div>
+      <p class="note-s">Try &ldquo;Uniformly 3&times; worse&rdquo;: the two schedules coincide and the regret is exactly 1,
+        whatever the level. Then raise the ripple: the regret grows like the square of the amplitude. The closed form is
+        the large-K limit. On real tables the exact DP regret at K = 10 can be larger, because a spike narrower than one
+        step is invisible to the expansion.</p>
+    </div>
   </div>
 </section>
 
 <!-- ============================ Image explorer ============================ -->
-<section class="section" id="explorer">
+<section class="section alt" id="explorer">
   <div class="container is-max-desktop">
     <h2 class="title is-3 section-title">Explorer: the results in real images</h2>
     <div class="ix" id="ix" data-src="images/stork/explorer/data.json">
@@ -482,7 +476,7 @@
 </section>
 
 <!-- ============================ Theory against observation ============================ -->
-<section class="section alt">
+<section class="section">
   <div class="container is-max-desktop">
     <h2 class="title is-3 section-title">Theory against observation</h2>
     <div class="table-container">
@@ -532,7 +526,7 @@
 </section>
 
 <!-- ============================ Precision is first order ============================ -->
-<section class="section">
+<section class="section alt">
   <div class="container is-max-desktop">
     <h2 class="title is-3 section-title">Precision is first order</h2>
     <div class="content">
@@ -585,7 +579,7 @@
 </section>
 
 <!-- ============================ Robustness ============================ -->
-<section class="section alt">
+<section class="section">
   <div class="container is-max-desktop">
     <h2 class="title is-3 section-title">How far the 8-bit advantage holds</h2>
     <div class="columns">
@@ -621,7 +615,7 @@
 </section>
 
 <!-- ============================ Limitations ============================ -->
-<section class="section">
+<section class="section alt">
   <div class="container is-max-desktop">
     <div class="columns is-centered">
       <div class="column is-four-fifths">
@@ -644,7 +638,7 @@
 </section>
 
 <!-- ============================ Data and code ============================ -->
-<section class="section alt">
+<section class="section">
   <div class="container is-max-desktop">
     <h2 class="title is-3 section-title">Data and code</h2>
     <div class="columns is-centered">
@@ -675,7 +669,7 @@
 </section>
 
 <!-- ============================ BibTeX ============================ -->
-<section class="section" id="BibTeX">
+<section class="section alt" id="BibTeX">
   <div class="container is-max-desktop content">
     <h2 class="title is-3">BibTeX</h2>
 <pre><button id="copy-bib" class="button is-small" type="button">Copy</button><code id="bibtex">@misc{sanyal2026storkstepsreducedprecisionkernels,
@@ -814,7 +808,7 @@
       sB += el('path', { d: pQ, style: 'fill:none;stroke:var(--s2);stroke-width:2' });
       sB += axisX(tB + plotH, W, padR, X);
       var y1 = tB + plotH + 40, y2 = y1 + 30;
-      sB += el('text', { x: padL - 6, y: y1 + 4, 'text-anchor': 'end', style: 'font:11px var(--sans);fill:var(--ink-2)' }, 'FP16');
+      sB += el('text', { x: padL - 6, y: y1 + 4, 'text-anchor': 'end', style: 'font:11px var(--sans);fill:var(--ink-2)' }, 'FP-opt.');
       sB += el('text', { x: padL - 6, y: y2 + 4, 'text-anchor': 'end', style: 'font:11px var(--sans);fill:var(--ink-2)' }, 'own');
       sB += el('line', { x1: padL, x2: W - padR, y1: y1, y2: y1, style: 'stroke:var(--grid)' });
       sB += el('line', { x1: padL, x2: W - padR, y1: y2, y2: y2, style: 'stroke:var(--grid)' });
@@ -822,7 +816,7 @@
       state.nodesQ.forEach(function (l) { var xx = X(l).toFixed(1); sB += el('line', { x1: xx, x2: xx, y1: y2 - 8, y2: y2 + 8, style: 'stroke:var(--s2);stroke-width:2' }); });
       sB += el('line', { id: 'chB', x1: 0, x2: 0, y1: tB, y2: y2 + 10, style: 'stroke:var(--ink-2);stroke-width:1;stroke-dasharray:3 3', visibility: 'hidden' });
       sB += el('rect', { id: 'hitB', x: padL, y: 0, width: plotW, height: HB, style: 'fill:transparent' });
-      $('pB').innerHTML = '<svg width="' + W + '" height="' + HB + '" role="img" aria-label="Step densities and step positions of the FP16 schedule and the quantized model&rsquo;s own schedule">' + sB + '</svg>';
+      $('pB').innerHTML = '<svg width="' + W + '" height="' + HB + '" role="img" aria-label="FP-optimal and own-optimal step densities and schedules">' + sB + '</svg>';
       ['hitA', 'hitB'].forEach(function (id) { var r = $(id); r.addEventListener('pointermove', hover); r.addEventListener('pointerleave', unhover); r.addEventListener('pointerdown', hover); });
     }
     function hover(ev) {
@@ -832,7 +826,7 @@
       ['chA', 'chB'].forEach(function (id) { var c = $(id); if (c) { c.setAttribute('x1', xx); c.setAttribute('x2', xx); c.setAttribute('visibility', 'visible'); } });
       var tip = $('xtip'), box = $('xp').getBoundingClientRect();
       tip.innerHTML = '<span class="k">λ</span> ' + lam[i].toFixed(2) + '<br><span class="k">r̃</span> ' + fmt(state.r[i]) +
-        '<br><span class="k">FP16 schedule n</span> ' + state.nT[i].toFixed(2) + '<br><span class="k">own schedule n</span> ' + state.nQ[i].toFixed(2);
+        '<br><span class="k">FP-optimal n</span> ' + state.nT[i].toFixed(2) + '<br><span class="k">own-optimal n</span> ' + state.nQ[i].toFixed(2);
       tip.hidden = false;
       var tx = ev.clientX - box.left + 14, ty = ev.clientY - box.top + 14;
       if (tx + tip.offsetWidth > box.width - 8) tx = ev.clientX - box.left - tip.offsetWidth - 14;
@@ -846,8 +840,6 @@
     var raf = 0;
     if (window.ResizeObserver) { new ResizeObserver(function () { cancelAnimationFrame(raf); raf = requestAnimationFrame(render); }).observe($('pA')); }
     else window.addEventListener('resize', render);
-    var fold = $('theory-fold');
-    if (fold) fold.addEventListener('toggle', function () { if (fold.open) render(); });
     render();
   })();
 </script>
