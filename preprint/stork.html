@@ -157,6 +157,46 @@
     .footer { padding: 2.5rem 1.5rem; background: var(--ink); color: #A3A9B3; }
     .footer a { color: #fff; }
     .footer a:hover { color: var(--coral); }
+    /* ---------- image explorer (real samples) ---------- */
+    .ix { background: #fff; border: 1px solid #E4E0DB; border-radius: 8px; padding: 6px 18px 18px; font-family: 'Google Sans', 'Noto Sans', sans-serif; }
+    .ix-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid #E4E0DB; margin: 0 0 14px; }
+    .ix-tabs button { font: inherit; font-size: .98rem; font-weight: 600; padding: 10px 14px 8px; border: none; background: none; color: var(--muted); border-bottom: 3px solid transparent; margin-bottom: -1px; cursor: pointer; }
+    .ix-tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--red); }
+    .ix .sub { font-size: .92rem; color: var(--muted); line-height: 1.55; margin: 0 0 12px; }
+    .ix-ctls { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 14px; align-items: center; margin-bottom: 6px; }
+    .ix-ctls .lab { font-size: .74rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+    .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+    .seg button { font: inherit; font-size: 13px; padding: 5px 11px; border-radius: 999px; border: 1px solid #C9C3BC; background: #F7F5F3; color: var(--ink); cursor: pointer; min-width: 2.2rem; }
+    .seg button:hover:not(:disabled) { border-color: var(--red); color: var(--red); }
+    .seg button[aria-pressed="true"], .seg button[aria-pressed="true"]:hover { background: var(--ink); border-color: var(--ink); color: #fff; }
+    .seg button:disabled { opacity: .38; cursor: not-allowed; }
+    .seg button:focus-visible, .ix-tabs button:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+    .ix-prompt { margin: 10px 0 12px; }
+    .ix-prompt q { font-family: 'Castoro', serif; font-size: 1.1rem; color: var(--ink); }
+    .ix-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .ix-card { margin: 0; border: 1px solid #E4E0DB; border-radius: 8px; overflow: hidden; background: #fff; }
+    .ix-card.win { border-color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
+    .ix-card img { width: 100%; height: auto; aspect-ratio: 1 / 1; display: block; background: #ECE8E3; }
+    .ix-card figcaption { padding: 8px 10px 10px; font-size: 12.5px; line-height: 1.5; color: #2f343b; font-variant-numeric: tabular-nums; }
+    .ix-card .head { font-weight: 700; color: var(--ink); font-size: 13.5px; margin-bottom: 2px; }
+    .ix-card .dim { color: var(--muted); }
+    .ix-card .ci { white-space: nowrap; color: var(--muted); }
+    .ix-card .verdict { margin-top: 4px; font-weight: 700; }
+    .ix-card .verdict.win { color: var(--red); }
+    .ix-card .verdict.lose, .ix-card .verdict.mixed { color: var(--slate); }
+    .ix .note-s { font-size: 12.5px; color: var(--muted); margin: 12px 0 0; line-height: 1.5; }
+    @media (max-width: 760px) {
+      .ix-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .ix-ctls { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 480px) {
+      .ix { padding: 4px 12px 14px; }
+      .ix-tabs { flex-wrap: nowrap; gap: 0; }
+      .ix-tabs button { flex: 1 1 0; font-size: .9rem; padding: 9px 6px 7px; line-height: 1.25; }
+      .ix-grid { gap: 8px; }
+      .ix-card figcaption { padding: 6px 8px 8px; font-size: 11.5px; }
+      .ix-card .head { font-size: 12.5px; }
+    }
   </style>
 </head>
 <body>
@@ -342,11 +382,11 @@
 </section>
 
 <!-- ============================ Interactive explorer ============================ -->
-<section class="section" id="explorer">
+<section class="section" id="regret">
   <div class="container is-max-desktop">
     <h2 class="title is-3 section-title">Interactive: the square-root law in action</h2>
     <div class="explorer" id="xp">
-      <h4>Reuse regret explorer</h4>
+      <h4>Reuse-regret calculator</h4>
       <p class="sub">Synthetic profiles for intuition, not the paper's measured tables. The FP effective profile is fixed
         and nearly zero at the noisy end, as for ELBO weights. Shape the perturbation's effective ratio \(\reff(\lambda)\)
         and compare the two optimal step densities.</p>
@@ -383,8 +423,60 @@
   </div>
 </section>
 
+<!-- ============================ Image explorer ============================ -->
+<section class="section alt" id="explorer">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3 section-title">Explorer: the results in real images</h2>
+    <div class="ix" id="ix" data-src="images/stork/explorer/data.json">
+      <div class="ix-tabs" role="tablist" aria-label="Explorer views">
+        <button type="button" role="tab" id="ix-t-bits" aria-controls="ix-p-bits" aria-selected="true">Bits or steps?</button>
+        <button type="button" role="tab" id="ix-t-sched" aria-controls="ix-p-sched" aria-selected="false" tabindex="-1">Does the schedule matter?</button>
+      </div>
+
+      <div role="tabpanel" id="ix-p-bits" aria-labelledby="ix-t-bits">
+        <p class="sub"><b>One budget, four ways to spend it.</b> Real samples from the paper's
+          <a href="https://huggingface.co/datasets/arnabsanyal/STORK-images">generated images</a>. Every column costs the
+          same modelled B200 budget: FP16 affords the fewest steps, and 8-bit, MXFP6 and MXFP4 activations buy more steps
+          at lower precision. Prompt and seed are the same in every column. The verdict under each image is over all 500
+          evaluation prompts, not this one image.</p>
+        <div class="ix-ctls">
+          <span class="lab" id="ix-l-bb">Backbone</span><div class="seg" role="group" aria-labelledby="ix-l-bb" id="ix-bb"></div>
+          <span class="lab" id="ix-l-w">Weights</span><div class="seg" role="group" aria-labelledby="ix-l-w" id="ix-w"></div>
+          <span class="lab" id="ix-l-B">Budget</span><div class="seg" role="group" aria-labelledby="ix-l-B" id="ix-B"></div>
+          <span class="lab" id="ix-l-p">Prompt</span><div class="seg" role="group" aria-labelledby="ix-l-p" id="ix-p"></div>
+        </div>
+        <p class="ix-prompt"><q id="ix-cap"></q></p>
+        <div class="ix-grid" id="ix-grid-bits" aria-live="polite"></div>
+        <p class="note-s">KID (&times;10&sup3;, lower is better) and PickScore (higher is better) are the option minus FP16 at
+          the same budget over the 500 prompts, with 95% paired-bootstrap intervals; an option beats FP16 when an interval
+          favours it and none favours FP16. The prompts are the first eight cat captions among the evaluation prompts,
+          chosen by that rule rather than by how the images look. Budgets of 28 and 60 units were run for PixArt-&alpha; and
+          SDXL with 4-bit weights; at 60 units PickScore already prefers FP16 over 8-bit.</p>
+      </div>
+
+      <div role="tabpanel" id="ix-p-sched" aria-labelledby="ix-t-sched" hidden>
+        <p class="sub">SDXL with 8-bit weights, from the pre-registered schedule test in the paper's appendix; here every
+          column takes the same number of steps. The theory predicted that re-tuning the ELBO-optimal schedule for the
+          quantized model would gain almost nothing. It gains a lot over the schedule tuned for FP16, whose first step
+          jumps from <i>t</i> = 999 to 627 at 10 steps, right where the quantization error sits. But neither ELBO schedule
+          beats the hand-designed linear-in-<i>t</i> spacing that the rest of the paper uses.</p>
+        <div class="ix-ctls">
+          <span class="lab" id="ix-l-o">Activations</span><div class="seg" role="group" aria-labelledby="ix-l-o" id="ix-o"></div>
+          <span class="lab" id="ix-l-K">Steps</span><div class="seg" role="group" aria-labelledby="ix-l-K" id="ix-K"></div>
+          <span class="lab" id="ix-l-p2">Prompt</span><div class="seg" role="group" aria-labelledby="ix-l-p2" id="ix-p2"></div>
+        </div>
+        <p class="ix-prompt"><q id="ix-cap2"></q></p>
+        <div class="ix-grid" id="ix-grid-sched" aria-live="polite"></div>
+        <p class="note-s">KID (&times;10&sup3;, lower is better) and PickScore of each arm over 500 fresh prompts
+          (indices 6000&ndash;6499). Differences are paired over the same prompts, with 95% bootstrap intervals. The
+          linear-in-<i>t</i> arms are a post-hoc comparison. The prompts are the first six cat captions in that set.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
 <!-- ============================ Theory against observation ============================ -->
-<section class="section alt">
+<section class="section">
   <div class="container is-max-desktop">
     <h2 class="title is-3 section-title">Theory against observation</h2>
     <div class="table-container">
@@ -434,7 +526,7 @@
 </section>
 
 <!-- ============================ Precision is first order ============================ -->
-<section class="section">
+<section class="section alt">
   <div class="container is-max-desktop">
     <h2 class="title is-3 section-title">Precision is first order</h2>
     <div class="content">
@@ -487,7 +579,7 @@
 </section>
 
 <!-- ============================ Robustness ============================ -->
-<section class="section alt">
+<section class="section">
   <div class="container is-max-desktop">
     <h2 class="title is-3 section-title">How far the 8-bit advantage holds</h2>
     <div class="columns">
@@ -523,7 +615,7 @@
 </section>
 
 <!-- ============================ Limitations ============================ -->
-<section class="section">
+<section class="section alt">
   <div class="container is-max-desktop">
     <div class="columns is-centered">
       <div class="column is-four-fifths">
@@ -546,7 +638,7 @@
 </section>
 
 <!-- ============================ Data and code ============================ -->
-<section class="section alt">
+<section class="section">
   <div class="container is-max-desktop">
     <h2 class="title is-3 section-title">Data and code</h2>
     <div class="columns is-centered">
@@ -577,7 +669,7 @@
 </section>
 
 <!-- ============================ BibTeX ============================ -->
-<section class="section" id="BibTeX">
+<section class="section alt" id="BibTeX">
   <div class="container is-max-desktop content">
     <h2 class="title is-3">BibTeX</h2>
 <pre><button id="copy-bib" class="button is-small" type="button">Copy</button><code id="bibtex">@misc{sanyal2026storkstepsreducedprecisionkernels,
@@ -749,6 +841,126 @@
     if (window.ResizeObserver) { new ResizeObserver(function () { cancelAnimationFrame(raf); raf = requestAnimationFrame(render); }).observe($('pA')); }
     else window.addEventListener('resize', render);
     render();
+  })();
+</script>
+<script>
+  // Image explorer: real samples from huggingface.co/datasets/arnabsanyal/STORK-images. Every number comes from the
+  // paper's result files (github.com/arnabsanyal/stork: results/stork_paper_numbers.json, chi_report_sdxl_elbo.json),
+  // collected with the per-image PickScores into images/stork/explorer/data.json.
+  (function () {
+    var root = document.getElementById('ix');
+    if (!root) return;
+    function $(id) { return document.getElementById(id); }
+    function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+    var tabs = [$('ix-t-bits'), $('ix-t-sched')];
+    function show(i) {
+      tabs.forEach(function (t, j) {
+        t.setAttribute('aria-selected', String(i === j)); t.tabIndex = i === j ? 0 : -1;
+        $(t.getAttribute('aria-controls')).hidden = i !== j;
+      });
+    }
+    tabs.forEach(function (t, i) {
+      t.addEventListener('click', function () { show(i); });
+      t.addEventListener('keydown', function (e) {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        var j = (i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
+        show(j); tabs[j].focus(); e.preventDefault();
+      });
+    });
+
+    fetch(root.getAttribute('data-src')).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(init, function () {
+        root.querySelectorAll('.ix-grid').forEach(function (g) { g.textContent = 'The image data could not be loaded.'; });
+      });
+
+    function init(D) {
+      var BB = [['pixart_alpha', 'PixArt-α'], ['sdxl', 'SDXL'], ['sd15', 'SD 1.5'], ['sd21b', 'SD 2.1-base'],
+                ['ds8', 'DreamShaper-8'], ['rv51', 'Realistic Vision 5.1']];
+      var OPT = { chameleon_a8: '8-bit', mxfp6: 'MXFP6', mxfp4: 'MXFP4' };
+      var S = { bb: 'pixart_alpha', w: 4, B: 40, p: 0, o: 'chameleon_a8', K: 10, q: 0 };
+      function sgn(x, d) { var s = Math.abs(x).toFixed(d); return (+s === 0 ? '' : (x < 0 ? '−' : '+')) + s; }
+      function iv(c, d) { return '[' + sgn(c[1], d) + ', ' + sgn(c[2], d) + ']'; }
+      function seg(id, items, cur, pick, off) {
+        var box = $(id); box.textContent = '';
+        items.forEach(function (it) {
+          var b = el('button', null, it[1]); b.type = 'button';
+          b.setAttribute('aria-pressed', String(it[0] === cur));
+          if (it[2]) { b.setAttribute('aria-label', it[2]); b.title = it[2]; }
+          if (off && off(it[0])) { b.disabled = true; b.title = 'Not run for this backbone and weight width'; }
+          b.addEventListener('click', function () { pick(it[0]); });
+          box.appendChild(b);
+        });
+      }
+      function card(arm, seed, caption, head, lines, verdict) {
+        var f = el('figure', 'ix-card' + (verdict && verdict[0] === 'win' ? ' win' : ''));
+        var im = el('img');
+        im.src = D.img + '/' + arm + '/' + seed + '.webp'; im.width = 384; im.height = 384;
+        im.loading = 'lazy'; im.decoding = 'async'; im.alt = head + ': ' + caption;
+        f.appendChild(im);
+        var fc = el('figcaption'); fc.appendChild(el('div', 'head', head));
+        lines.forEach(function (l) {   // [text, class, interval]; the interval wraps as one piece
+          var d = el('div', l[1] || null, l[0]);
+          if (l[2]) { d.appendChild(document.createTextNode(' ')); d.appendChild(el('span', 'ci', l[2])); }
+          fc.appendChild(d);
+        });
+        if (verdict) fc.appendChild(el('div', 'verdict ' + verdict[0], verdict[1]));
+        f.appendChild(fc);
+        return f;
+      }
+      function has(bb, w, B) { return !!D.bits.cells[bb + '|' + w + '|' + B]; }
+      function verdict(o) {   // a lower KID and a higher PickScore favour the option; decided by the 95% intervals
+        var k = o.dKID[2] < 0 ? 1 : (o.dKID[1] > 0 ? -1 : 0), p = o.dPick[1] > 0 ? 1 : (o.dPick[2] < 0 ? -1 : 0);
+        if (k >= 0 && p >= 0 && k + p > 0) return ['win', 'Beats FP16'];
+        if (k <= 0 && p <= 0 && k + p < 0) return ['lose', 'Loses to FP16'];
+        return k === 0 && p === 0 ? ['mixed', 'No clear difference'] : ['mixed', 'KID and PickScore disagree'];
+      }
+      function prompts(list) { return list.map(function (p, i) { return [i, String(i + 1), 'Prompt ' + (i + 1) + ': ' + p.caption]; }); }
+      function bits() {
+        function fix() { if (!has(S.bb, S.w, S.B)) S.B = 40; }
+        seg('ix-bb', BB, S.bb, function (v) { S.bb = v; fix(); bits(); });
+        seg('ix-w', [[4, '4-bit'], [8, '8-bit']], S.w, function (v) { S.w = v; fix(); bits(); });
+        seg('ix-B', [[28, '28 units'], [40, '40 units'], [60, '60 units']], S.B, function (v) { S.B = v; bits(); },
+            function (B) { return !has(S.bb, S.w, B); });
+        seg('ix-p', prompts(D.bits.prompts), S.p, function (v) { S.p = v; bits(); });
+        var pr = D.bits.prompts[S.p], c = D.bits.cells[S.bb + '|' + S.w + '|' + S.B], s = String(pr.seed), g = $('ix-grid-bits');
+        $('ix-cap').textContent = pr.caption;
+        g.textContent = '';
+        g.appendChild(card(c.fp.arm, pr.seed, pr.caption, 'FP16 · ' + c.fp.K + ' steps',
+          [['This image: PickScore ' + D.pick[c.fp.arm][s].toFixed(1)],
+           ['FP16 baseline: KID ' + c.KIDfp.toFixed(1) + ' over 500 prompts', 'dim']]));
+        ['chameleon_a8', 'mxfp6', 'mxfp4'].forEach(function (k) {
+          var o = c.opts[k];
+          g.appendChild(card(o.arm, pr.seed, pr.caption, OPT[k] + ' · ' + o.K + ' steps',
+            [['This image: PickScore ' + D.pick[o.arm][s].toFixed(1)], ['Against FP16, 500 prompts:', 'dim'],
+             ['KID ' + sgn(o.dKID[0], 1), null, iv(o.dKID, 1)], ['PickScore ' + sgn(o.dPick[0], 2), null, iv(o.dPick, 2)]], verdict(o)));
+        });
+      }
+      function sched() {
+        seg('ix-o', [['chameleon_a8', '8-bit'], ['mxfp4', 'MXFP4']], S.o, function (v) { S.o = v; sched(); });
+        seg('ix-K', [[10, '10 steps'], [20, '20 steps']], S.K, function (v) { S.K = v; sched(); });
+        seg('ix-p2', prompts(D.sched.prompts), S.q, function (v) { S.q = v; sched(); });
+        var pr = D.sched.prompts[S.q], c = D.sched.cells[S.o + '|' + S.K], s = String(pr.seed), g = $('ix-grid-sched'), n = OPT[S.o];
+        $('ix-cap2').textContent = pr.caption;
+        g.textContent = '';
+        var best = ['Lq', 'Qf', 'Qq'].reduce(function (a, b) { return c[b].KID < c[a].KID ? b : a; });
+        var extra = {   // paired KID differences over the same 500 prompts
+          Lf: [['Reference: FP16 with the same steps', 'dim']], Lq: [],
+          Qf: [['vs linear-in-t: KID ' + sgn(c.c.fpchosen_vs_linear[0], 1), null, iv(c.c.fpchosen_vs_linear, 1)]],
+          Qq: [['vs ELBO for FP16: KID ' + sgn(c.c.sched_Q[0], 1), null, iv(c.c.sched_Q, 1)],
+               ['vs linear-in-t: KID ' + sgn(c.c.vs_linear[0], 1), null, iv(c.c.vs_linear, 1)]] };
+        [['Lf', 'FP16 · linear-in-t'], ['Lq', n + ' · linear-in-t'], ['Qf', n + ' · ELBO schedule tuned for FP16'],
+         ['Qq', n + ' · ELBO schedule tuned for ' + n]].forEach(function (a) {
+          var x = c[a[0]];
+          g.appendChild(card(x.arm, pr.seed, pr.caption, a[1],
+            [['This image: PickScore ' + D.pick[x.arm][s].toFixed(1)], [S.K + ' steps; over 500 prompts:', 'dim'],
+             ['KID ' + x.KID.toFixed(1) + ', PickScore ' + x.Pick.toFixed(2)]].concat(extra[a[0]]),
+            a[0] === best ? ['win', 'Lowest KID of the ' + n + ' schedules'] : null));
+        });
+      }
+      bits();
+      sched();
+    }
   })();
 </script>
 </body>
