@@ -185,6 +185,9 @@
     .ix-card .verdict.win { color: var(--red); }
     .ix-card .verdict.lose, .ix-card .verdict.mixed { color: var(--slate); }
     .ix .note-s { font-size: 12.5px; color: var(--muted); margin: 12px 0 0; line-height: 1.5; }
+    /* the schedule tab has five columns (quadratic spacing next to linear-in-t) */
+    @media (min-width: 761px) { #ix-grid-sched { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (min-width: 1024px) { #ix-grid-sched { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
     @media (max-width: 760px) {
       .ix-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .ix-ctls { grid-template-columns: minmax(0, 1fr); }
@@ -459,7 +462,10 @@
           column takes the same number of steps. The theory predicted that re-tuning the ELBO-optimal schedule for the
           quantized model would gain almost nothing. It gains a lot over the schedule tuned for FP16, whose first step
           jumps from <i>t</i> = 999 to 627 at 10 steps, right where the quantization error sits. But neither ELBO schedule
-          beats the hand-designed linear-in-<i>t</i> spacing that the rest of the paper uses.</p>
+          beats the hand-designed linear-in-<i>t</i> spacing that the rest of the paper uses. Quadratic spacing,
+          <i>t<sub>k</sub></i> = 999(1&minus;<i>k</i>/<i>K</i>)&sup2;, a second hand-designed schedule from a later
+          pre-registered test, beats both ELBO schedules too; it loses to linear-in-<i>t</i> at 10 steps and is at least
+          as good on KID at 20, while PickScore still prefers linear-in-<i>t</i>.</p>
         <div class="ix-ctls">
           <span class="lab" id="ix-l-o">Activations</span><div class="seg" role="group" aria-labelledby="ix-l-o" id="ix-o"></div>
           <span class="lab" id="ix-l-K">Steps</span><div class="seg" role="group" aria-labelledby="ix-l-K" id="ix-K"></div>
@@ -469,7 +475,9 @@
         <div class="ix-grid" id="ix-grid-sched" aria-live="polite"></div>
         <p class="note-s">KID (&times;10&sup3;, lower is better) and PickScore of each arm over 500 fresh prompts
           (indices 6000&ndash;6499). Differences are paired over the same prompts, with 95% bootstrap intervals. The
-          linear-in-<i>t</i> arms are a post-hoc comparison. The prompts are the first six cat captions in that set.</p>
+          linear-in-<i>t</i> arms are a post-hoc comparison. The prompts are the first six cat captions in that set. The
+          quadratic-spacing arms use the same prompts and seeds and were pre-registered separately, with every other
+          image experiment of the paper.</p>
       </div>
     </div>
   </div>
@@ -593,6 +601,10 @@
               already prefers FP16, so the result is stated for the few-step regime.</li>
             <li><strong>Second solver.</strong> DPM-Solver++(2M) flips no sign.</li>
             <li><strong>FID at 5,000 prompts</strong> picks KID's winner in all six W4 contrasts.</li>
+            <li><strong>Second schedule.</strong> A pre-registered re-run of every image experiment with quadratic
+              spacing, \(t_k=999(1-k/K)^2\), flips no sign when each arm uses the better of the two spacings (0 of 104
+              contrasts). Quadratic spacing is much worse for FP16 at four to six steps, so forcing it on both arms does
+              change winners: SDXL's 8-bit model then loses.</li>
           </ul>
         </div>
       </div>
@@ -647,8 +659,8 @@
           <table class="table results is-narrow is-fullwidth">
             <thead><tr><th>Hugging Face repository</th><th>Contents</th><th class="num">Size</th></tr></thead>
             <tbody>
-              <tr><td><a href="https://huggingface.co/datasets/arnabsanyal/STORK-features" target="_blank" rel="noopener">STORK-features</a></td><td>Per-image Inception features, CLIP score, PickScore and LPIPS of every arm, and the COCO-2014 reference</td><td class="num">1.3 GB</td></tr>
-              <tr><td><a href="https://huggingface.co/datasets/arnabsanyal/STORK-images" target="_blank" rel="noopener">STORK-images</a></td><td>The 125,500 generated images (512 px PNG) and their final latents, one tar per arm</td><td class="num">57 GB</td></tr>
+              <tr><td><a href="https://huggingface.co/datasets/arnabsanyal/STORK-features" target="_blank" rel="noopener">STORK-features</a></td><td>Per-image Inception features, CLIP score, PickScore and LPIPS of every arm, and the COCO-2014 reference</td><td class="num">2.4 GB</td></tr>
+              <tr><td><a href="https://huggingface.co/datasets/arnabsanyal/STORK-images" target="_blank" rel="noopener">STORK-images</a></td><td>The 253,500 generated images (512 px PNG) and their final latents, one tar per arm</td><td class="num">112 GB</td></tr>
             </tbody>
           </table>
         </div>
@@ -943,13 +955,16 @@
         var pr = D.sched.prompts[S.q], c = D.sched.cells[S.o + '|' + S.K], s = String(pr.seed), g = $('ix-grid-sched'), n = OPT[S.o];
         $('ix-cap2').textContent = pr.caption;
         g.textContent = '';
-        var best = ['Lq', 'Qf', 'Qq'].reduce(function (a, b) { return c[b].KID < c[a].KID ? b : a; });
+        var best = ['Lq', 'Rq', 'Qf', 'Qq'].reduce(function (a, b) { return c[b].KID < c[a].KID ? b : a; });
         var extra = {   // paired KID differences over the same 500 prompts
           Lf: [['Reference: FP16 with the same steps', 'dim']], Lq: [],
+          Rq: [['vs linear-in-t: KID ' + sgn(c.c.quad_vs_linear[0], 1), null, iv(c.c.quad_vs_linear, 1)],
+               ['FP16 on quadratic: KID ' + c.Rf.KID.toFixed(1), 'dim']],
           Qf: [['vs linear-in-t: KID ' + sgn(c.c.fpchosen_vs_linear[0], 1), null, iv(c.c.fpchosen_vs_linear, 1)]],
           Qq: [['vs ELBO for FP16: KID ' + sgn(c.c.sched_Q[0], 1), null, iv(c.c.sched_Q, 1)],
                ['vs linear-in-t: KID ' + sgn(c.c.vs_linear[0], 1), null, iv(c.c.vs_linear, 1)]] };
-        [['Lf', 'FP16 · linear-in-t'], ['Lq', n + ' · linear-in-t'], ['Qf', n + ' · ELBO schedule tuned for FP16'],
+        [['Lf', 'FP16 · linear-in-t'], ['Lq', n + ' · linear-in-t'], ['Rq', n + ' · quadratic spacing'],
+         ['Qf', n + ' · ELBO schedule tuned for FP16'],
          ['Qq', n + ' · ELBO schedule tuned for ' + n]].forEach(function (a) {
           var x = c[a[0]];
           g.appendChild(card(x.arm, pr.seed, pr.caption, a[1],
