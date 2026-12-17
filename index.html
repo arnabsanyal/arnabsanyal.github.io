@@ -255,6 +255,29 @@
           </div>
         </article>
 
+        <article class="pub" id="pub-chameleon" data-areas="ptq">
+          <a class="pub-thumb" href="iclr2027/chameleon.html" tabindex="-1" aria-hidden="true"><img src="images/portfolio/iclr2027_logo_asp_hu_5cd61a766944aa04.jpg" alt="" width="395" height="250" loading="lazy" decoding="async"></a>
+          <div>
+            <div class="pub-meta"><span class="badge conf">Conference</span><span class="badge venue">ICLR 2027</span></div>
+            <h3><a href="iclr2027/chameleon.html">Chameleon: Dynamic Format Adapter for Efficient Diffusion</a></h3>
+            <p class="authors"><span class="me">Arnab Sanyal</span> and Sandeep Chinchali</p>
+            <p class="venue-line"><a href="https://iclr.cc/Conferences/2027" target="_blank" rel="noopener">International Conference on Learning Representations (ICLR) 2027</a></p>
+            <div class="links">
+              <a href="iclr2027/chameleon.html"><svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg>Project page</a>
+              <a href="https://arxiv.org/abs/2609.33496" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg>arXiv</a>
+              <a href="https://openreview.net/forum?id=mRLcwDPSTy" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg>OpenReview</a>
+              <a href="https://github.com/arnabsanyal/Chameleon" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-code"/></svg>Code</a>
+              <a href="iclr2027/chameleon.bib"><svg class="icon" aria-hidden="true"><use href="#i-quote"/></svg>BibTeX</a>
+              <a href="https://scholar.google.com/citations?hl=en&amp;view_op=list_hcore&amp;venue=0032SoU2xY4J.2025" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg>Venue h5-index</a>
+            </div>
+            <details class="abstract">
+              <summary>Abstract</summary>
+              <p>A very popular way to enable image generation on memory-constrained accelerators using modern spatiotemporal generative models is post-training quantization (PTQ). However, every existing diffusion PTQ scheme shares an unstated commitment: the <em>number format</em> is fixed in advance, and only the scale, zero point, or the per-layer bit-width is allowed to move. This is unfortunate, because at a fixed bit-width the best format depends on the distribution being encoded, and that distribution differs from tensor to tensor: across weight channels, across layers, and &mdash; in a denoising model &mdash; along the <em>diffusion timestep</em>, where activations slide from heavy-tailed and noise-dominated at <i>t</i> &rarr; <i>T</i> to tightly clustered and structured at <i>t</i> &rarr; 0. One format for the whole network is therefore mispriced for most of its tensors, and re-tuning a scale cannot repair a format mismatch. In this work, we propose a PTQ framework, which we call <strong>Chameleon</strong>, that holds the bit-width fixed and treats the number format itself as a discrete variable, chosen per weight channel and per <em>(layer, timestep bucket)</em> activation tensor. Chameleon draws activation formats from a palette of {INT8, FP8 E4M3, FP8 E5M2, MXFP8, MXINT8} and weight formats from {INT8, MXINT8} at 8 bits or {INT4, NF4, FP4 E2M1, MXINT4, MXFP4} at 4 bits, choosing activation formats ahead of time from two cheap statistics &mdash; empirical activation kurtosis and closed-form diffusion SNR <i>&alpha;&#772;<sub>t</sub></i>/(1&minus;<i>&alpha;&#772;<sub>t</sub></i>) &mdash; stored in a per-(layer, timestep bucket) lookup table, and weight formats offline by reconstruction error. An architectural fork adapts the same selection layer to each model family, so each model exercises the palette as far as its own statistics warrant: weights and per-(layer, bucket) activations on multi-step SDXL, weights alone where a single sampler step leaves no timestep axis. We evaluate Chameleon across three diffusion regimes &mdash; multi-step SDXL, single-step SDXL-Turbo, and the PixArt-&alpha; Diffusion Transformer &mdash; on COCO-2014. Chameleon achieves the best FID for all six backbone &times; bit-width settings, while preserving semantic alignment with the text prompts (CLIP within 0.24 of the FP16 reference in every setting, and the best of all quantized methods at W<sub>4</sub>A<sub>8</sub>). Adapting the format, rather than only its scale, recovers distributional fidelity at 4-bit weights while holding prompt adherence at the FP16 level.</p>
+              <p class="terms">Index terms: Post-Training Quantization, Diffusion Models, Number Formats, Microscaling (MX) Formats, FP8</p>
+            </details>
+          </div>
+        </article>
+
         <h3 class="year">2026</h3>
 
         <article class="pub" id="pub-stork" data-areas="ptq edge">
@@ -298,29 +321,6 @@
               <summary>Abstract</summary>
               <p>Memory decides which LLMs an edge device runs, and how fast: capacity on a 4&nbsp;GB Jetson Nano, bandwidth on an 8&nbsp;GB Jetson Orin Nano Super. Deployed formats (GPTQ, AWQ, llama.cpp&rsquo;s K- and I-quants) spend equal bits on every integer code of a matrix, although the codes are far from uniform. <strong>LazyWeights</strong> keeps these formats but tunes GPTQ so the codes compress, Huffman-codes them losslessly in interleaved lanes, and decodes them on demand in a small unit between DRAM and L2, so GPU kernels run unchanged and DRAM moves only coded bytes. At 1% and 3.5% perplexity budgets, coded Phi-3-mini, Mistral-7B and SmolLM-1.7B are 5.7&ndash;31.4% smaller than the best llama.cpp format. A bit-exact 0.21&nbsp;mm<sup>2</sup> ASIC decoder unit (1&nbsp;GHz, 7&nbsp;nm) cuts Orin latency and energy per token by up to 36% and 38% (54% and 44% with prompt-lookup speculation). On the Nano, LazyWeights needs 58&ndash;64% less time and 53&ndash;57% less energy per token than CPU llama.cpp, and runs a streamed Mistral-7B 6.6&times; faster at 3.89 bits per weight. A Huffman decoder beats an rANS decoder in rate and area at equal throughput; the ASIC decoder unit runs bit-exact on a Zynq UltraScale+ FPGA (AMD ZCU102).</p>
               <p class="terms">Index terms: AI and Machine Learning, Architecture &amp; System Design, Embedded Systems and IoT</p>
-            </details>
-          </div>
-        </article>
-
-        <article class="pub" id="pub-chameleon" data-areas="ptq">
-          <a class="pub-thumb" href="iclr2027/chameleon.html" tabindex="-1" aria-hidden="true"><img src="images/portfolio/iclr2027_logo_asp_hu_5cd61a766944aa04.jpg" alt="" width="395" height="250" loading="lazy" decoding="async"></a>
-          <div>
-            <div class="pub-meta"><span class="badge conf">Conference</span><span class="badge venue">ICLR 2027</span></div>
-            <h3><a href="iclr2027/chameleon.html">Chameleon: Dynamic Format Adapter for Efficient Diffusion</a></h3>
-            <p class="authors"><span class="me">Arnab Sanyal</span> and Sandeep Chinchali</p>
-            <p class="venue-line"><a href="https://iclr.cc/Conferences/2027" target="_blank" rel="noopener">International Conference on Learning Representations (ICLR) 2027</a></p>
-            <div class="links">
-              <a href="iclr2027/chameleon.html"><svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg>Project page</a>
-              <a href="https://arxiv.org/abs/2609.33496" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg>arXiv</a>
-              <a href="https://openreview.net/forum?id=mRLcwDPSTy" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg>OpenReview</a>
-              <a href="https://github.com/arnabsanyal/Chameleon" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-code"/></svg>Code</a>
-              <a href="iclr2027/chameleon.bib"><svg class="icon" aria-hidden="true"><use href="#i-quote"/></svg>BibTeX</a>
-              <a href="https://scholar.google.com/citations?hl=en&amp;view_op=list_hcore&amp;venue=0032SoU2xY4J.2025" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg>Venue h5-index</a>
-            </div>
-            <details class="abstract">
-              <summary>Abstract</summary>
-              <p>A very popular way to enable image generation on memory-constrained accelerators using modern spatiotemporal generative models is post-training quantization (PTQ). However, every existing diffusion PTQ scheme shares an unstated commitment: the <em>number format</em> is fixed in advance, and only the scale, zero point, or the per-layer bit-width is allowed to move. This is unfortunate, because at a fixed bit-width the best format depends on the distribution being encoded, and that distribution differs from tensor to tensor: across weight channels, across layers, and &mdash; in a denoising model &mdash; along the <em>diffusion timestep</em>, where activations slide from heavy-tailed and noise-dominated at <i>t</i> &rarr; <i>T</i> to tightly clustered and structured at <i>t</i> &rarr; 0. One format for the whole network is therefore mispriced for most of its tensors, and re-tuning a scale cannot repair a format mismatch. In this work, we propose a PTQ framework, which we call <strong>Chameleon</strong>, that holds the bit-width fixed and treats the number format itself as a discrete variable, chosen per weight channel and per <em>(layer, timestep bucket)</em> activation tensor. Chameleon draws activation formats from a palette of {INT8, FP8 E4M3, FP8 E5M2, MXFP8, MXINT8} and weight formats from {INT8, MXINT8} at 8 bits or {INT4, NF4, FP4 E2M1, MXINT4, MXFP4} at 4 bits, choosing activation formats ahead of time from two cheap statistics &mdash; empirical activation kurtosis and closed-form diffusion SNR <i>&alpha;&#772;<sub>t</sub></i>/(1&minus;<i>&alpha;&#772;<sub>t</sub></i>) &mdash; stored in a per-(layer, timestep bucket) lookup table, and weight formats offline by reconstruction error. An architectural fork adapts the same selection layer to each model family, so each model exercises the palette as far as its own statistics warrant: weights and per-(layer, bucket) activations on multi-step SDXL, weights alone where a single sampler step leaves no timestep axis. We evaluate Chameleon across three diffusion regimes &mdash; multi-step SDXL, single-step SDXL-Turbo, and the PixArt-&alpha; Diffusion Transformer &mdash; on COCO-2014. Chameleon achieves the best FID for all six backbone &times; bit-width settings, while preserving semantic alignment with the text prompts (CLIP within 0.24 of the FP16 reference in every setting, and the best of all quantized methods at W<sub>4</sub>A<sub>8</sub>). Adapting the format, rather than only its scale, recovers distributional fidelity at 4-bit weights while holding prompt adherence at the FP16 level.</p>
-              <p class="terms">Index terms: Post-Training Quantization, Diffusion Models, Number Formats, Microscaling (MX) Formats, FP8</p>
             </details>
           </div>
         </article>
