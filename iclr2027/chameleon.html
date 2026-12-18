@@ -384,7 +384,16 @@
     </div>
 
     <div class="tab-panel" role="tabpanel" id="panel-few" aria-labelledby="tab-few" hidden>
-      <div class="content lead">
+      <div class="figure-frame">
+        <img class="figure-img" src="images/turbo_schematic.png" loading="lazy"
+             alt="SDXL-Turbo few-step execution path showing the per-layer group-size and format choices (INT4-asym at g = 32 for 769 of 777 layers), the sensitivity of each block group to per-channel INT4, MixDQ's mixed bit-widths against Chameleon's uniform 4 bits, and MixDQ's unchanged activation pipeline.">
+      </div>
+      <p class="caption">
+        <b>Few-step path.</b> One denoising step at 512&sup2; with no classifier-free guidance, so there is no timestep
+        axis and no format LUT. The panels show the per-layer (group size, format) choices, what switching one block
+        group to per-channel INT4 costs, and how MixDQ mixes bit-widths where Chameleon keeps every layer at 4 bits.
+      </p>
+      <div class="content lead mt-5">
         <p>
           A one-step sampler has no timestep axis to route over, so this path inverts the division of labor:
           <b>Chameleon owns the weights and inherits the activations.</b> Activations keep MixDQ's calibrated static
@@ -612,6 +621,7 @@
       palette as one cuBLAS MXFP8 GEMM. Its GEMMs take 4.00 vs 6.95 ms per step; end to end it matches FP16 (494 vs
       493 ms) because attention and elementwise work take 70% of each step. The power-of-two scaling costs 0.93 FID
       against exact Chameleon and still beats Q-DiT at the same group size. FID reproduces exactly across A100 and GB200.
+      Kernels and benchmarks: <a href="https://github.com/arnabsanyal/Chameleon/tree/main/src/kernels" target="_blank" rel="noopener"><code>src/kernels</code></a>.
     </p>
   </div>
 </section>
@@ -684,7 +694,9 @@
     </div>
     <p class="caption has-text-centered">
       All four tables use 5,000 COCO val2014 captions with the main table's seeds and scoring, so their FID is comparable
-      only within each table.
+      only within each table. The rule, bucket and SDXL-Turbo tables rerun from
+      <a href="https://github.com/arnabsanyal/Chameleon/tree/main/src/ablations/appendix_a14" target="_blank" rel="noopener"><code>src/ablations/appendix_a14</code></a>;
+      ViDiT-Q runs in its own repository.
     </p>
   </div>
 </section>
