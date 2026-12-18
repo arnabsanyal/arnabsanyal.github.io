@@ -128,6 +128,9 @@
     table.results { font-size: .95rem; margin: 0 auto; }
     table.results th { color: var(--ink); white-space: nowrap; }
     table.results td.num, table.results th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    table.results.wrap th { white-space: normal; }
+    table.results.wrap td.num, table.results.wrap th.num { white-space: nowrap; }
+    @media (max-width: 520px) { table.results.wrap { font-size: .86rem; } }
     table.results tr.ours td { background: #E9F6F3; }
     table.results tr.ref td { color: var(--muted); }
     table.results td.group { font-weight: 600; color: var(--ink); vertical-align: middle; white-space: nowrap; }
@@ -182,8 +185,9 @@
     <p class="tldr">
       <b>TL;DR</b> &mdash; Every diffusion PTQ method we compare against fixes the number format (almost always INT8)
       and only tunes scales around it. Chameleon keeps the bit-width fixed and makes the <em>format itself</em>
-      a choice, made per weight channel and per (layer, timestep bucket) activation tensor from two cheap statistics.
-      It gets the best FID in all six backbone &times; bit-width settings we test.
+      a choice, made per weight channel and per activation layer (optionally per timestep bucket) from two cheap
+      statistics. It gets the best FID in all six backbone &times; bit-width settings we test, and on PixArt-&alpha; a
+      real kernel that serves every 4-bit weight format runs 1.09&times; faster than FP16 with 3&times; smaller weights.
     </p>
 
     <div class="pairs" style="margin-top:2rem">
@@ -232,12 +236,12 @@
             tensor: across weight channels, across layers, and &ndash; in a denoising model &ndash; along the diffusion
             timestep, where activations slide from heavy-tailed and noise-dominated at <i>t</i>&rarr;<i>T</i> to tightly
             clustered and structured at <i>t</i>&rarr;0. One format for the whole network is therefore mispriced for most
-            of its tensors, and re-tuning a scale cannot repair a format mismatch.
+            of its tensors, and re-tuning a scale cannot fully repair a format mismatch.
           </p>
           <p>
             In this work, we propose a PTQ framework, which we call <b>Chameleon</b>, that holds the bit-width fixed and
-            treats the number format itself as a discrete variable, chosen per weight channel and per
-            (layer, timestep bucket) activation tensor. Chameleon draws activation formats from a palette of
+            treats the number format itself as a discrete variable, chosen per weight channel and per activation
+            layer (optionally per timestep bucket). Chameleon draws activation formats from a palette of
             {INT8, FP8 E4M3, FP8 E5M2, MXFP8, MXINT8} and weight formats from {INT8, MXINT8} at 8 bits or
             {INT4, NF4, FP4 E2M1, MXINT4, MXFP4} at 4 bits, choosing activation formats ahead of time from two cheap
             statistics &ndash; empirical activation kurtosis and closed-form diffusion SNR
@@ -245,13 +249,15 @@
             per-(layer, timestep bucket) lookup table, and weight formats offline by reconstruction error. An
             architectural fork adapts the same selection layer to each model family, so each model exercises the
             palette as far as its own statistics warrant: weights and per-(layer, bucket) activations on multi-step
-            SDXL, weights alone where a single sampler step leaves no timestep axis.
+            SDXL, weights alone where a single sampler step leaves no timestep axis. Most of the gain is per-layer;
+            timestep refinement helps mainly at 6-bit activations.
           </p>
           <p>
             We evaluate Chameleon across three diffusion regimes &ndash; multi-step SDXL, single-step SDXL-Turbo, and the
             PixArt-&alpha; Diffusion Transformer &ndash; on COCO-2014. Chameleon achieves the best FID for all six
             backbone &times; bit-width settings, while preserving semantic alignment with the text prompts (CLIP within
-            0.24 of the FP16 reference in every setting, and the best of all quantized methods at W4A8). Adapting the
+            0.24 of the FP16 reference in every setting, and the best of all quantized methods at W4A8). On
+            PixArt-&alpha;, a real kernel is 1.09&times; faster than FP16. Adapting the
             format, rather than only its scale, recovers distributional fidelity at 4-bit weights while holding prompt
             adherence at the FP16 level.
           </p>
@@ -272,7 +278,9 @@
         dramatically along the schedule. Early in sampling (<i>t</i>&rarr;<i>T</i>) activations are noise-dominated and
         heavy-tailed, with kurtosis &kappa; above 5; near the end (<i>t</i>&rarr;0) they carry structured signal and
         &kappa; often drops below 3. Re-scaling INT8 cannot make it tolerate heavy tails, and re-scaling FP8 E5M2
-        cannot give its logarithmic bins the density to render fine texture. The fix is to change formats along the schedule.
+        cannot give its logarithmic bins the density to render fine texture. The fix is to choose the format to fit each
+        tensor: per layer and, where a timestep axis exists, optionally per timestep bucket. Most of the gain comes from
+        the per-layer choice; splitting the schedule into buckets helps mainly at 6-bit activations.
       </p>
     </div>
 
@@ -300,7 +308,7 @@
     </div>
 
     <p class="caption has-text-centered" style="margin-top:1rem">
-      The routing rule, applied per (layer, timestep bucket). The shortcut rule is checked first; the thresholds
+      The routing rule, applied per layer and, optionally, per timestep bucket. The shortcut rule is checked first; the thresholds
       (&kappa;: 3, 5; SNR: 0.2, 2) are fixed a priori and shared across every model, not tuned per model.
     </p>
   </div>
@@ -318,7 +326,8 @@
       <b>Figure 2.</b> Offline, a one-pass calibrator accumulates per-(layer, bucket) activation moments for the
       empirical kurtosis &kappa;<sub><i>l</i></sub>(<i>t</i>), while the diffusion SNR(<i>t</i>) is read from the noise
       schedule. The router writes the chosen format into an integer lookup table; weights are selected offline.
-      At inference, one fake-quantization module reads the LUT per layer per step and dispatches to the matching routine.
+      At inference the runtime reads the LUT once per layer per step: in the quality experiments a fake-quantization
+      module dispatches to the matching routine, and on PixArt-&alpha; a <a href="#kernels">real kernel</a> does the same.
     </p>
 
     <div class="content" style="margin-top:1.75rem">
@@ -387,6 +396,12 @@
           Because the activations are MixDQ's own, the margin over MixDQ (0.50 FID at W8A8, 3.21 at W4A8) is due to the
           weight palette alone. MixDQ's BOS-aware bypass also becomes unnecessary, which removes its batch-size-one
           inference constraint.
+        </p>
+        <p>
+          At 4 bits the search picks group-wise INT4-asym (<i>g</i>&nbsp;=&nbsp;32) for 769 of 777 layers and NF4 for the
+          other 8, so here the gain comes from the format and granularity choice rather than from mixing many formats.
+          It matters most in the skip-connected decoder: switching the ResNet or up-block layers to per-channel INT4
+          collapses generation, which MixDQ avoids only by keeping 106 of its 410 up-block layers at 8 bits.
         </p>
       </div>
     </div>
@@ -549,10 +564,127 @@
       </div>
     </div>
     <p class="caption has-text-centered">
-      5,000-image ablations on SDXL at W4A8 (a separate run, so the baseline differs from the main table). Two
-      independent calibrations of the same configuration differ by 0.04 FID. Routing is worth 0.90 FID over the best
-      single fixed format, the two statistics carry complementary information, and moving the thresholds barely
-      changes FID. Forcing INT8 everywhere collapses output entirely; no choice of INT8 scale recovers it.
+      5,000-image ablations on SDXL at W4A8 (a separate run, so the baseline differs from the main table). Across
+      calibration seeds FID varies by 0.05&ndash;0.14. Routing is worth 0.90 FID over the best single fixed format, the
+      two statistics carry complementary information, and moving the thresholds barely changes FID. MXFP4 is clearly
+      needed; dropping NF4 or the MXFP8 shortcut rule stays within seed noise. Forcing INT8 everywhere collapses the
+      output: widening every INT8 range by 1.5&times; avoids the collapse but still trails format routing by 4.6 FID.
+    </p>
+  </div>
+</section>
+
+<!-- ============================ Real kernels ============================ -->
+<section class="section" id="kernels">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3 section-title">Real kernels</h2>
+    <p class="content lead">
+      Mixing formats layer by layer does not need a kernel per format. On an RTX 6000 Ada a single Triton kernel
+      reproduces Chameleon's numerics exactly: weights are stored as 4-bit codes, INT4-asym and FP4 decode exactly into
+      FP8 tensor-core operands (NF4 uses FP16 MMA), activations are per-tensor FP8 with one round-to-nearest-even cast,
+      and a 32-entry lookup table serves every weight format, so mixing formats across layers adds no kernel variants.
+    </p>
+
+    <div class="stats">
+      <div class="stat"><div class="stat-num">1.09&times;</div><div class="stat-label">faster than FP16 end to end on PixArt-&alpha; (RTX 6000 Ada)</div></div>
+      <div class="stat"><div class="stat-num">3.0&times;</div><div class="stat-label">smaller transformer weights (1,165 &rarr; 392 MB)</div></div>
+      <div class="stat"><div class="stat-num">1.74&times;</div><div class="stat-label">faster GEMMs than FP16 with native MXFP8 on GB200</div></div>
+      <div class="stat"><div class="stat-num">&le; 9&times;10<sup>&minus;4</sup></div><div class="stat-label">per-layer gap to fake quantization on Ada; bit-exact on GB200</div></div>
+    </div>
+
+    <div class="columns is-centered">
+      <div class="column is-four-fifths">
+        <div class="table-container">
+          <table class="table results wrap is-narrow is-fullwidth">
+            <thead><tr><th>RTX 6000 Ada</th><th class="num">ms / image</th><th class="num">vs FP16</th><th class="num">Weights</th></tr></thead>
+            <tbody>
+              <tr class="ref"><td>FP16 (cuBLAS)</td><td class="num">2,776</td><td class="num">1.00&times;</td><td class="num">1,165 MB</td></tr>
+              <tr><td>Fake quantization (paper)</td><td class="num">4,712</td><td class="num">0.59&times;</td><td class="num">&ndash;</td></tr>
+              <tr class="ours"><td><b>Chameleon, real kernel</b></td><td class="num"><b>2,555</b></td><td class="num"><b>1.09&times;</b></td><td class="num"><b>392 MB</b></td></tr>
+              <tr><td>Linear layers only, CUDA graphs (FP16: 1,432)</td><td class="num">1,206</td><td class="num">1.19&times;</td><td class="num"></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <p class="caption has-text-centered">
+      PixArt-&alpha; at 1024&sup2;, 20 steps, batch 1; weights are the transformer's.
+      On a GB200, a hardware-native variant with power-of-two block scales (MX, E8M0, block 32) runs every format in the
+      palette as one cuBLAS MXFP8 GEMM. Its GEMMs take 4.00 vs 6.95 ms per step; end to end it matches FP16 (494 vs
+      493 ms) because attention and elementwise work take 70% of each step. The power-of-two scaling costs 0.93 FID
+      against exact Chameleon and still beats Q-DiT at the same group size. FID reproduces exactly across A100 and GB200.
+    </p>
+  </div>
+</section>
+
+<!-- ============================ More comparisons ============================ -->
+<section class="section alt">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3 section-title">More comparisons</h2>
+    <div class="columns">
+      <div class="column">
+        <div class="table-container">
+          <table class="table results wrap is-narrow is-fullwidth">
+            <thead><tr><th>Format rule vs. alternatives (SDXL&nbsp;W4A8)</th><th class="num">FID &darr;</th></tr></thead>
+            <tbody>
+              <tr><td>TDQ-style: INT8, a range per timestep bucket</td><td class="num">23.92</td></tr>
+              <tr><td>MoFQ-style: format per layer by error, activations</td><td class="num">20.14</td></tr>
+              <tr><td>MoFQ-style: weights + activations</td><td class="num">20.06</td></tr>
+              <tr class="ours"><td><b>Chameleon (&kappa; / SNR rule)</b></td><td class="num"><b>19.35</b></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="caption">Adapting only the scale over time, or picking each layer's format by calibration error, both trail the robustness-based rule.</p>
+      </div>
+      <div class="column">
+        <div class="table-container">
+          <table class="table results wrap is-narrow is-fullwidth">
+            <thead><tr><th>PixArt-&alpha;, change vs. own FP16</th><th class="num">W8A8</th><th class="num">W4A8</th></tr></thead>
+            <tbody>
+              <tr><td>ViDiT-Q (its own pipeline)</td><td class="num">&minus;0.83</td><td class="num">&minus;3.90</td></tr>
+              <tr class="ours"><td><b>Chameleon</b></td><td class="num"><b>&minus;3.30</b></td><td class="num"><b>&minus;5.39</b></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="caption">ViDiT-Q run with our prompts, seeds and scoring. Its pipeline has a different FP16 reference, so each method is compared with its own.</p>
+      </div>
+    </div>
+    <div class="columns">
+      <div class="column">
+        <div class="table-container">
+          <table class="table results wrap is-narrow is-fullwidth">
+            <thead><tr><th>Timestep buckets (SDXL)</th><th class="num">FID &darr;</th></tr></thead>
+            <tbody>
+              <tr><td>W4A8, <i>B</i>&nbsp;=&nbsp;1 (three seeds)</td><td class="num">19.24 &plusmn; 0.05</td></tr>
+              <tr><td>W4A8, <i>B</i>&nbsp;=&nbsp;10 (three seeds)</td><td class="num">19.48 &plusmn; 0.14</td></tr>
+              <tr><td>W4A6, single format (FP6 E2M3)</td><td class="num">20.03</td></tr>
+              <tr><td>W4A6, rule, <i>B</i>&nbsp;=&nbsp;1</td><td class="num">19.62</td></tr>
+              <tr class="ours"><td><b>W4A6, rule, <i>B</i>&nbsp;=&nbsp;5</b></td><td class="num"><b>19.40</b></td></tr>
+              <tr><td>W4A6, rule, <i>B</i>&nbsp;=&nbsp;10</td><td class="num">19.70</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="caption">At 8-bit activations the per-layer choice carries the gain; at 6 bits per-layer routing beats the best single format and five buckets do best.</p>
+      </div>
+      <div class="column">
+        <div class="table-container">
+          <table class="table results wrap is-narrow is-fullwidth">
+            <thead><tr><th>SDXL-Turbo W4A8: one block group to per-channel INT4</th><th class="num">&Delta;FID</th></tr></thead>
+            <tbody>
+              <tr><td>FFN</td><td class="num">&minus;0.27</td></tr>
+              <tr><td>mid block</td><td class="num">+0.13</td></tr>
+              <tr><td>attention</td><td class="num">+0.46</td></tr>
+              <tr><td>down blocks</td><td class="num">+0.54</td></tr>
+              <tr><td>ResNet blocks</td><td class="num">collapse</td></tr>
+              <tr><td>up blocks</td><td class="num">collapse</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="caption">Relative to Chameleon (FID 26.72); the two collapses reach FID 225.8 and 244.2. The layers that receive skip-concatenated inputs are where the format and granularity choice is won.</p>
+      </div>
+    </div>
+    <p class="caption has-text-centered">
+      All four tables use 5,000 COCO val2014 captions with the main table's seeds and scoring, so their FID is comparable
+      only within each table.
     </p>
   </div>
 </section>
@@ -565,8 +697,9 @@
         <h2 class="title is-3 section-title">Scope and limitations</h2>
         <div class="content">
           <ul>
-            <li><b>No efficiency claims yet.</b> All results use fake quantization on an A100. The numbers describe what
-              the format assignment costs in fidelity; latency and memory savings on native FP8 and MX kernels are future work.</li>
+            <li><b>Real kernels cover the DiT path.</b> The main-table quality numbers use fake quantization. Real
+              kernels exist for PixArt-&alpha; on Ada and Blackwell, where end-to-end gains are bounded by unquantized
+              attention; kernels for the UNet paths, and attention quantization, are future work.</li>
             <li><b>Hardware support.</b> FP8 and MX formats need Hopper- or Blackwell-class accelerators; on INT-only NPUs
               the palette reduces to its INT members. Per-channel mixed formats would run as same-format sub-GEMMs after a
               channel permutation, or with weights de-quantized in registers.</li>
