@@ -205,14 +205,14 @@
           <article class="area">
             <h3><span class="num">03</span>Hardware&ndash;Algorithm Co-design</h3>
             <span class="tagline">From kernels to microcontrollers</span>
-            <p>Algorithms shaped by their silicon: a roofline cost model that trades diffusion steps for precision, a Huffman decode unit between DRAM and L2 for edge GPUs, ternary GEMM kernels and KV-aware SRAM/Flash management for LLMs on Cortex-M microcontrollers, tiled execution with Flash/SRAM/TCM-aware placement for wearable EEG, and multiplication-free, log-domain training for accelerators.</p>
-            <div class="papers"><a href="#pub-eeg2mcu" data-show-area="edge">EEG2MCU · DATE 2027</a><a href="#pub-stork" data-show-area="edge">STORK · under review</a><a href="#pub-lazyweights" data-show-area="edge">LazyWeights · under review</a><a href="#pub-entromcu" data-show-area="edge">EntroMCU · ISVLSI 2026</a><a href="#pub-lns" data-show-area="edge">Log-domain training · ICASSP 2020</a><a href="#pub-entrollm" data-show-area="edge">EntroLLM · ICASSP 2026</a></div>
+            <p>Algorithms shaped by their silicon: one kernel that decodes every 4-bit weight format into FP8 tensor-core operands, a roofline cost model that trades diffusion steps for precision, a Huffman decode unit between DRAM and L2 for edge GPUs, ternary GEMM kernels and KV-aware SRAM/Flash management for LLMs on Cortex-M microcontrollers, tiled execution with Flash/SRAM/TCM-aware placement for wearable EEG, and multiplication-free, log-domain training for accelerators.</p>
+            <div class="papers"><a href="#pub-chameleon" data-show-area="edge">Chameleon · ICLR 2027</a><a href="#pub-eeg2mcu" data-show-area="edge">EEG2MCU · DATE 2027</a><a href="#pub-stork" data-show-area="edge">STORK · under review</a><a href="#pub-lazyweights" data-show-area="edge">LazyWeights · under review</a><a href="#pub-entrollm" data-show-area="edge">EntroLLM · ICASSP 2026</a><a href="#pub-entromcu" data-show-area="edge">EntroMCU · ISVLSI 2026</a><a href="#pub-lns" data-show-area="edge">Log-domain training · ICASSP 2020</a></div>
           </article>
           <article class="area wide">
             <h3><span class="num">04</span>Efficient Perception: In-Sensor, Wearable &amp; Video</h3>
             <span class="tagline">Compute where the data is born</span>
             <p>Lightweight encoders that compress learned representations inside the image sensor before anything leaves the chip, wearable EEG inference on microcontrollers that treats electrode count as a hardware design variable, and real-time neuro-symbolic video understanding through adaptive frame sampling and KV-cache reuse.</p>
-            <div class="papers"><a href="#pub-eeg2mcu" data-show-area="perception">EEG2MCU · DATE 2027</a><a href="#pub-oasis" data-show-area="perception">OASIS · ISVLSI 2026</a><a href="#pub-halrc" data-show-area="perception">In-sensor compression · IEEE TETC (under review)</a><a href="#pub-rtneus" data-show-area="perception">RT-NeuS · NeuS 2026</a></div>
+            <div class="papers"><a href="#pub-eeg2mcu" data-show-area="perception">EEG2MCU · DATE 2027</a><a href="#pub-oasis" data-show-area="perception">OASIS · ISVLSI 2026</a><a href="#pub-rtneus" data-show-area="perception">RT-NeuS · NeuS 2026</a><a href="#pub-halrc" data-show-area="perception">In-sensor compression · IEEE TETC (under review)</a></div>
           </article>
         </div>
       </section>
@@ -235,7 +235,7 @@
           <p class="pub-empty" hidden>No papers match these filters.</p>
         <h3 class="year">2027</h3>
 
-        <article class="pub" id="pub-chameleon" data-areas="ptq">
+        <article class="pub" id="pub-chameleon" data-areas="ptq edge">
           <a class="pub-thumb" href="iclr2027/chameleon.html" tabindex="-1" aria-hidden="true"><img src="images/portfolio/iclr2027_logo_asp_hu_5cd61a766944aa04.jpg" alt="" width="395" height="250" loading="lazy" decoding="async"></a>
           <div>
             <div class="pub-meta"><span class="badge conf">Conference</span><span class="badge venue">ICLR 2027</span></div>
