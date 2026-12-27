@@ -1,0 +1,15 @@
+@InProceedings{pmlr-v347-liang26a,
+  title = 	 {{RT-NeuS: Towards Real-Time Neuro-Symbolic Video Understanding via Adaptive Temporal Verification}},
+  author =       {Liang, Shawn and Shah, Sahil and Zhou, Chengwei and Sharan, S P and Goel, Harsh and Sanyal, Arnab and Chinchali, Sandeep and Datta, Gourav},
+  booktitle = 	 {Proceedings of the 3rd International Conference on Neuro-Symbolic Systems},
+  pages = 	 {1--15},
+  year = 	 {2026},
+  editor = 	 {Tabuada, Paulo and Solar-Lezama, Armando and Van den Broeck, Guy and Deshmukh, Jyotirmoy V.},
+  volume = 	 {347},
+  series = 	 {Proceedings of Machine Learning Research},
+  month = 	 {16--18 Jun},
+  publisher =    {PMLR},
+  pdf = 	 {https://raw.githubusercontent.com/mlresearch/v347/main/assets/liang26a/liang26a.pdf},
+  url = 	 {https://proceedings.mlr.press/v347/liang26a.html},
+  abstract = 	 {Long-form video question answering (LVQA) requires answering natural-language queries about videos spanning minutes to hours, demanding temporal reasoning across thousands of frames. Standard vision-language models (VLMs) struggle with this task: their fixed frame budgets force aggressive downsampling that misses the temporal structure that complex queries depend on. Neuro-symbolic approaches address this by decomposing queries into atomic propositions, translating them into temporal logic specifications, and applying formal model checking to retrieve segments satisfying the specification. This yields up to 10\% higher accuracy on temporally complex benchmarks, with interpretability and formal guarantees. However, constructing the video automaton requires grounding every proposition at every frame window via VLM calls, resulting in up to 130$\times$ slower inference than standard VLM prompting. We present RT-NeuS, a framework that preserves the accuracy and formal guarantees of temporal-logic-guided LVQA while closing this latency gap. RT-NeuS introduces coarse-to-fine adaptive sampling to identify the small set of query-relevant, visually distinct frames, and batched proposition detection with KV-cache reuse to evaluate all propositions per window in a single forward pass. We derive latency upper bounds as a function of video length, proposition count, and sampling density. Experiments on LongVideoBench, Video-MME, and MLVU reduce inference latency by up to 13$\times$ on a single NVIDIA H200 GPU, while matching or exceeding prior neuro-symbolic accuracy.}
+}
