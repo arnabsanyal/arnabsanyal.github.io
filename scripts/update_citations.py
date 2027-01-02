@@ -16,8 +16,9 @@ Two modes:
   python3 update_citations.py
       Update index.html in a local checkout of the repository.
   GITHUB_TOKEN=... python3 update_citations.py --push
-      Update index.html on GitHub directly through the REST API; no clone or
-      git install needed. The token needs Contents: read/write on this repo.
+      Update index.html on GitHub directly through the GitHub API; no clone,
+      git install or signing key needed: GitHub signs the commit itself, so it
+      shows as Verified. The token needs Contents: read/write on this repo.
 
 If one source fails the others are still updated, and the script exits
 non-zero so the scheduler reports the failure.
@@ -46,6 +47,13 @@ MAX_RETRIES = 3
 # GitHub repository updated in --push mode
 GITHUB_REPO = "arnabsanyal/arnabsanyal.github.io"
 GITHUB_BRANCH = "master"
+
+# GitHub signs commits made with this mutation (not those made through the REST API)
+COMMIT_MUTATION = """
+mutation ($input: CreateCommitOnBranchInput!) {
+  createCommitOnBranch(input: $input) { commit { oid } }
+}
+"""
 
 BROWSER_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -190,9 +198,9 @@ def update_local_file(file_path, counts):
 
 
 def github_request(method, path, token, body=None):
-    """Call the GitHub REST API and return the decoded JSON response."""
+    """Call the GitHub API and return the decoded JSON response."""
     request = urllib.request.Request(
-        f"https://api.github.com/repos/{GITHUB_REPO}/{path}",
+        f"https://api.github.com/{path}",
         data=json.dumps(body).encode() if body is not None else None,
         method=method,
         headers={
@@ -207,9 +215,12 @@ def github_request(method, path, token, body=None):
 
 
 def update_github_file(file_path, counts, token):
-    """Update the counters in index.html on GitHub via the contents API."""
+    """Update the counters in index.html on GitHub with a commit signed by GitHub."""
+    repo = f"repos/{GITHUB_REPO}"
     try:
-        current = github_request("GET", f"contents/{file_path}?ref={GITHUB_BRANCH}", token)
+        # Read the page at the exact commit the update will be added on top of
+        head = github_request("GET", f"{repo}/git/ref/heads/{GITHUB_BRANCH}", token)["object"]["sha"]
+        current = github_request("GET", f"{repo}/contents/{file_path}?ref={head}", token)
         content = base64.b64decode(current["content"]).decode("utf-8")
 
         new_content, changes = apply_counts(content, counts)
@@ -217,12 +228,21 @@ def update_github_file(file_path, counts, token):
             print("✓ Nothing to push")
             return
 
-        github_request("PUT", f"contents/{file_path}", token, {
-            "message": "🤖 Auto-update site stats\n\n" + "\n".join(changes),
-            "content": base64.b64encode(new_content.encode("utf-8")).decode("ascii"),
-            "sha": current["sha"],
-            "branch": GITHUB_BRANCH,
+        result = github_request("POST", "graphql", token, {
+            "query": COMMIT_MUTATION,
+            "variables": {"input": {
+                "branch": {"repositoryNameWithOwner": GITHUB_REPO, "branchName": GITHUB_BRANCH},
+                "expectedHeadOid": head,
+                "message": {"headline": "🤖 Auto-update site stats", "body": "\n".join(changes)},
+                "fileChanges": {"additions": [{
+                    "path": file_path,
+                    "contents": base64.b64encode(new_content.encode("utf-8")).decode("ascii"),
+                }]},
+            }},
         })
+        # GraphQL reports failures in the body of an HTTP 200 response
+        if result.get("errors"):
+            raise RuntimeError("GitHub API error: " + "; ".join(e["message"] for e in result["errors"]))
         for change in changes:
             print(f"✓ Pushed {change}")
 
