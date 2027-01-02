@@ -4,6 +4,7 @@ Script to automatically update the fun-fact counters on the site
 
 Updates these counters in index.html:
   - GOOGLE SCHOLAR CITATIONS: total citations on the Google Scholar profile
+  - GOOGLE SCHOLAR H-INDEX:   h-index (all years) on the same profile
   - STACK EXCHANGE OUTREACH:  "reached" on the Stack Overflow profile
 
 Google Scholar blocks datacenter IPs (GitHub Actions, scraping proxies), so
@@ -91,14 +92,18 @@ def fetch_page(url):
     raise RuntimeError(f"All {MAX_RETRIES} attempts failed")
 
 
-def fetch_scholar_citations():
-    """Total citation count from the Google Scholar profile page."""
+def fetch_scholar_stats():
+    """Total citations and h-index, from one load of the Google Scholar profile page."""
     html = fetch_page(SCHOLAR_URL)
-    # The first "gsc_rsb_std" cell of the stats table is "Citations / All"
-    match = re.search(r'class="gsc_rsb_std">([\d,]+)<', html)
-    if not match:
-        raise ValueError(f"Could not find citation count in page ({len(html)} characters)")
-    return int(match.group(1).replace(",", ""))
+    stats = {}
+    for label, row in (("GOOGLE SCHOLAR CITATIONS", "Citations"),
+                       ("GOOGLE SCHOLAR H-INDEX", "h-index")):
+        # Each row of the stats table is: name, "All", "Since <year>"
+        match = re.search(rf'>{row}</a></td><td class="gsc_rsb_std">([\d,]+)<', html)
+        if not match:
+            raise ValueError(f"Could not find {row} in page ({len(html)} characters)")
+        stats[label] = int(match.group(1).replace(",", ""))
+    return stats
 
 
 def parse_abbreviated(text):
@@ -117,13 +122,13 @@ def fetch_stackoverflow_reach():
     match = re.search(r'<div class="fs-body3[^"]*">\s*([\d.,]+\s*[kKmM]?)\s*</div>\s*reached\b', html)
     if not match:
         raise ValueError(f"Could not find reached count in page ({len(html)} characters)")
-    return parse_abbreviated(match.group(1))
+    return {"STACK EXCHANGE OUTREACH": parse_abbreviated(match.group(1))}
 
 
-# (label used in index.html, fetch function)
-STATS = [
-    ("GOOGLE SCHOLAR CITATIONS", fetch_scholar_citations),
-    ("STACK EXCHANGE OUTREACH", fetch_stackoverflow_reach),
+# (source name, fetch function returning {label used in index.html: count})
+SOURCES = [
+    ("Google Scholar", fetch_scholar_stats),
+    ("Stack Overflow", fetch_stackoverflow_reach),
 ]
 
 
@@ -238,13 +243,15 @@ def main():
         sys.exit(1)
 
     counts, failed = {}, []
-    for label, fetch in STATS:
+    for source, fetch in SOURCES:
         try:
-            counts[label] = fetch()
-            print(f"✓ {label}: {counts[label]}")
+            stats = fetch()
+            counts.update(stats)
+            for label, count in stats.items():
+                print(f"✓ {label}: {count}")
         except Exception as e:
-            print(f"✗ {label}: {e}")
-            failed.append(label)
+            print(f"✗ {source}: {e}")
+            failed.append(source)
 
     if counts:
         try:
