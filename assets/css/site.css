@@ -279,6 +279,7 @@ p { margin: 0 0 1em; }
 .links a { color: var(--accent-ink); text-decoration: none; display: inline-flex; align-items: center; gap: 5px; }
 .links a:hover { color: var(--ink); text-decoration: underline; }
 .links .icon { width: 14px; height: 14px; }
+.links .ai { font-size: 14px; width: 14px; line-height: 1; text-align: center; }
 details.abstract { margin-top: 10px; }
 details.abstract summary { cursor: pointer; font-family: var(--sans); font-size: 0.82rem; color: var(--ink-faint); list-style: none; display: inline-flex; align-items: center; gap: 6px; }
 details.abstract summary::-webkit-details-marker { display: none; }
